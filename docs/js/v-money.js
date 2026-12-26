@@ -1,0 +1,167 @@
+// 경비: 남은 돈 → 확인할 영수증 → 오늘 쓴 돈 → 회비·환전·정산
+import { S, change, saveTrip, G, members, pic, uid } from './store.js';
+import * as T from './time.js';
+import * as M from './money.js';
+import { status, locked } from './data.js';
+import { isMember, chiefOf } from './me.js';
+import { bar, lockSheet } from './v-trips.js';
+import { today, resume, again } from './v-cam.js';
+import { I, $, esc, sheet, closeSheet, go, toast } from './ui.js';
+const cur = () => S.trip.cur, U = () => M.unit(cur()), F = n => M.fm(n, cur()), W = n => M.fm(n, 'KRW'), lock = () => locked(S.trip, T.now());
+const josa = (w, a, b) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? a : b);
+// 돈 쓰는 방식: club 회비를 걷어 함께, home 우리 집 돈으로, homes 여러 집이 나눠 내기
+const way = () => S.trip.way || 'club', nameOf = id => members().find(m => m.id === id)?.name || G.people.find(p => p.id === id)?.name || '이름 없음';
+const homeName = h => nameOf(h.ids[0]) + '네', homeOf = id => { const h = M.homes(S.trip).find(x => x.ids.includes(id)); return h ? homeName(h) : nameOf(id); };
+const who = id => way() === 'homes' && !['pub', 'bank', 'card'].includes(id) ? homeOf(id) : id === 'card' ? '카드' : id === 'pub' ? (way() === 'home' ? '현금' : '공금') : id === 'bank' ? '회비 통장' : members().find(m => m.id === id)?.name || G.people.find(p => p.id === id)?.name || '이름 없음';
+const rt = n => n < 1 ? String(+n.toPrecision(3)) : n.toFixed(2);
+const day = d => `${T.mnum(d)}월 ${T.dnum(d)}일`;
+const line = s => [s.place && s.place !== s.title ? s.place : '', s.payer === 'pub' ? '' : who(s.payer) + (s.payer === 'card' ? '' : way() === 'homes' && !s.gift ? '에서 냄' : s.payer === 'bank' ? '에서' : s.gift ? ' 한턱' : ' 개인 돈')].filter(Boolean).join(', ') || s.cat;
+const row = s => `<button class="ln" data-a="spend" data-id="${s.id}"><span class="sp"><b>${esc(s.title || s.cat)}</b><small>${esc(line(s))}</small></span><b class="num amt2">${M.fm(s.amt, s.cur)}</b></button>`;
+const total = list => { const a = list.filter(s => s.cur !== 'KRW' || cur() === 'KRW').reduce((x, s) => x + s.amt, 0), w = cur() === 'KRW' ? 0 : list.filter(s => s.cur === 'KRW').reduce((x, s) => x + s.amt, 0); return [a || !w ? F(a) : '', w ? W(w) : ''].filter(Boolean).join(' + '); };
+
+// 사진은 화면을 그린 뒤에 채운다. 합계 줄 자리를 알면 그 줄만, 모르면 사진 전체
+const urls = new Map();
+async function fill(root) {
+  for (const el of root.querySelectorAll('img[data-pic]')) {
+    const id = el.dataset.pic, box = el.dataset.box ? JSON.parse(el.dataset.box) : null, key = S.trip.id + id + (el.dataset.box || '');
+    try {
+      if (!urls.has(key)) {
+        let b = await pic(id); if (!b) { el.replaceWith(Object.assign(document.createElement('p'), { className: 'sub', textContent: '사진이 없습니다' })); continue; }
+        if (box) { const m = await createImageBitmap(b), c = document.createElement('canvas'); c.width = Math.round(m.width * box.w); c.height = Math.round(m.height * box.h); c.getContext('2d').drawImage(m, m.width * box.x, m.height * box.y, c.width, c.height, 0, 0, c.width, c.height); m.close(); b = await new Promise(r => c.toBlob(r, 'image/jpeg', .92)); }
+        urls.set(key, URL.createObjectURL(b));
+      }
+      el.src = urls.get(key);
+    } catch (e) { console.error(e); }
+  }
+}
+const img = (id, box, cls) => `<button type="button" class="pic ${cls}" data-a="rview" data-id="${id}" aria-label="영수증 사진 크게 보기"><img data-pic="${id}"${box ? ` data-box="${esc(JSON.stringify(box))}"` : ''} alt="영수증 사진"></button>`;
+const WHY = { blur: '금액이 흐려서 못 읽었습니다.', off: '서버에 연결하지 않은 기기라 읽지 못합니다. [전체] › [여러 폰에서 쓰기]에서 연결해 주세요.', net: '인터넷이 없어 아직 읽지 못했습니다. 이어지면 다시 읽습니다.', nokey: '영수증 읽기 열쇠를 아직 넣지 않았습니다.', badkey: '영수증 읽기 열쇠가 맞지 않습니다. 시트에서 다시 넣어 주세요.', busyai: '지금 구글 AI가 붐빕니다. 잠시 뒤 다시 읽어 주세요.', cur: '이 여행에서 쓰는 돈이 아닌 영수증입니다.', not: '영수증이 아닌 사진 같습니다.', error: '영수증을 읽지 못했습니다.' };
+const NOAGAIN = ['cur', 'not', 'off'];
+function check() {
+  if (lock()) return '';
+  const wait = S.rcps.filter(r => r.st === 'read').length, k = S.rcps.filter(r => r.st !== 'read'), q = k[0]; let h = '';
+  if (q) {
+    const r = q.r || {}, ok = q.st === 'ask', c = r.cur || cur(), x = ofRcp(q), box = ok && r.sure !== false && M.cropBox(r.box), card = ok && byCard(q), dup = ok && S.spends.find(s => s.amt === r.total && s.cur === c && s.date === x.date), name = [r.place, r.title].filter(Boolean).join(' ') || `${day(q.date)} ${q.time}에 찍은 영수증`;
+    h += `<section class="chk"><div class="row"><b class="sp">${esc(name)}</b>${k.length > 1 ? `<span class="sub sm">확인할 것 ${k.length}장</span>` : ''}</div>${ok ? `<p class="sub">${day(x.date)}${x.time ? ' ' + esc(x.time) : ''}</p>` : `<p>${WHY[r.fail] || WHY.error}</p>`}${img(q.id, box, box ? 'crop' : 'whole')}${ok ? `<p class="ask1 num">${M.fm(r.total, c)} 맞나요?</p>${r.off ? `<p class="warn">영수증 날짜는 ${day(r.off)}인데 여행 기간이 아니라 ${day(x.date)}로 적습니다.</p>` : ''}${r.sure === false ? '<p class="warn">글씨가 또렷하지 않습니다. 사진의 합계와 꼭 맞춰 보세요.</p>' : ''}${card ? '<p class="warn">카드로 낸 영수증입니다. 누구 카드인지 골라 주세요.</p>' : ''}${dup ? `<p class="warn">같은 날 같은 금액이 이미 있습니다: ${esc(dup.title || dup.cat)}</p>` : ''}<div class="btns">${card ? `<button class="btn p" data-a="rfix" data-id="${q.id}">낸 돈 고르기</button><button class="btn" data-a="ryes" data-id="${q.id}">공금으로 냄</button></div>` : `<button class="btn p" data-a="ryes" data-id="${q.id}">맞음</button><button class="btn" data-a="rfix" data-id="${q.id}">고치기</button></div>`}<p class="tip"${card ? ' hidden' : ''}>[맞음]을 누르면 ${x.payer === 'bank' ? '회비 통장에서' : x.payer === 'card' ? '카드로' : { club: '공금에서', home: '현금으로', homes: esc(who(x.payer)) + '에서' }[way()]} 낸 것으로 적습니다.</p>` : `<button class="btn p" style="margin-top:12px" data-a="rfix" data-id="${q.id}">사진 보고 금액 적기</button>${r.fail === 'not' ? `<button class="btn r" data-a="rdel" data-id="${q.id}">이 사진 지우기</button>` : ''}${NOAGAIN.includes(r.fail) ? '' : `<button class="btn" data-a="ragain" data-id="${q.id}">다시 읽기</button>`}`}</section>`;
+  }
+  if (wait) h += `<div class="wait" role="status"><span class="spin"></span><div><b>영수증 ${wait}장 읽는 중</b><small>다른 일을 하셔도 됩니다</small></div></div>`;
+  return h;
+}
+export function render(v, sub) {
+  if (sub === 'all') return all(v); if (sub === 'settle') return table(v);
+  resume();
+  const now = status(S.trip, T.now()) === 'now', list = now ? S.spends.filter(s => s.date === today()) : S.spends, top = M.byDate(list).flatMap(x => x[1]).slice(0, 3), c = M.cash(S.spends, S.moves), w = way(), st = w === 'club' ? null : M.settle(S.trip, S.spends, S.moves), ex = S.moves.some(m => m.kind === 'ex');
+  const head = w === 'club' ? `<p class="sub" style="margin-top:12px">${now ? '지금 ' : ''}남은 ${cur() === 'KRW' ? '현금' : esc(U())}</p><p class="amt num">${F(c)}</p>${c < 0 ? '<p class="warn">받은 돈보다 쓴 돈이 많습니다. 환전을 빠뜨렸는지 봐 주세요.</p>' : ''}<p class="sub num">통장에는 ${W(M.bank(S.spends, S.moves))}</p>` : `<p class="sub" style="margin-top:12px">지금까지 쓴 돈</p><p class="amt num${st.noRate ? ' mid' : ''}">${st.noRate ? total(S.spends) : W(st.total)}</p>${w === 'home' && ex ? `<p class="sub num">남은 현금 ${F(c)}</p>` : ''}${st.noRate ? '<p class="sub">환율을 적으면 원으로 더해 보여 줍니다.</p>' : ''}`;
+  const exb = `<button class="btn" data-a="ex">${cur() === 'KRW' ? '현금 찾기' : '환전'}</button>`, btns = w === 'club' ? `<button class="btn" data-a="fee">회비</button>${exb}<button class="btn" data-a="settle">정산</button>` : w === 'home' ? `${exb}<button class="btn" data-a="settle">어디에 썼나</button>` : `${cur() === 'KRW' ? '' : '<button class="btn" data-a="rate">환율</button>'}<button class="btn" data-a="settle">정산</button>`;
+  v.innerHTML = `<div class="wide"><div class="c1">${bar()}<h1 class="dt1">경비</h1>${head}${check()}</div>
+<div class="c2"><section class="today"><div class="row"><h2 class="sp">${now ? '오늘 쓴 돈' : '모두 쓴 돈'}</h2><b class="num">${total(list)}</b></div>${top.map(row).join('') || `<p class="sub" style="padding:14px 16px">${now ? '오늘은 아직 없습니다.' : '아직 없습니다.'}</p>`}${S.spends.length ? `<a class="more" href="#money/all">쓴 것 모두 보기${I('r')}</a>` : ''}</section><div class="go3">${btns}</div></div></div>`;
+  fill(v);
+}
+function all(v) {
+  v.innerHTML = `<a class="back" href="#money">${I('l')}경비</a><h1>쓴 것 모두</h1>` + (M.byDate(S.spends).map(([d, l]) => `<section class="today"><div class="row"><h2 class="sp">${day(d)} ${T.wday(d)}</h2><b class="num">${total(l)}</b></div>${l.map(row).join('')}</section>`).join('') || '<p class="blank">아직 쓴 돈이 없습니다.</p>');
+}
+
+// ── 쓴 돈 적기·고치기 ──
+const ICON = { '식사': 'eat', '술·음료': 'drk', '골프': 'glf', '교통': 'car', '마사지': 'msg', '쇼핑': 'buy', '팁': 'tip', '용돈': 'pkt', '숙소·항공': 'bed', '그 밖': 'etc' };
+let E = null; // {s: 고치는 것, rid: 영수증}
+const chip = (n, val, t, on) => `<button type="button" data-a="pickc" data-n="${n}" data-v="${esc(val)}" aria-pressed="${on}">${esc(t)}</button>`;
+function form(s, rid) {
+  const isNew = !s.id, own = s.payer !== 'pub' && s.payer !== 'bank', parts = M.sharers(s, S.trip), ms = members(), kr = cur() === 'KRW', four = ms.every(m => m.name.length <= 3) ? ' four' : '';
+  E = { s, rid };
+  const w = way(), krw = kr ? '' : `<label class="f krw">카드에서 빠져나간 원화 <span>(알면 적기)</span><input name="krw" inputmode="numeric" data-num value="${s.krw ? s.krw.toLocaleString('ko-KR') : ''}"></label>`, gift = `<label class="ck"><input type="checkbox" name="gift"${s.gift ? ' checked' : ''}><span>한턱낸 것이라 나누지 않음</span></label>`;
+  const pay = w === 'home' ? `<p class="f">낸 돈</p><div class="chips">${chip('payer', 'pub', '현금', s.payer === 'pub')}${chip('payer', 'card', '카드', s.payer === 'card')}</div><div class="own">${krw}</div>`
+    : w === 'homes' ? `<p class="f">낸 집</p><div class="chips">${M.homes(S.trip).map(h => { const v = h.ids.includes(s.payer) ? s.payer : h.ids[0]; return chip('payer', v, homeName(h), v === s.payer); }).join('')}</div><div class="own">${krw}${gift}</div>`
+    : `<p class="f">낸 돈</p><div class="pay"><div><p>함께 모은 돈${kr ? '' : ` <span>(공금은 ${esc(U())}, 통장은 원)</span>`}</p><div class="chips">${chip('payer', 'pub', '공금', s.payer === 'pub')}${chip('payer', 'bank', '회비 통장', s.payer === 'bank')}</div></div><div><p>개인 돈 <span>(정산 때 돌려받음)</span></p><div class="chips${four}">${ms.map(m => chip('payer', m.id, m.name, m.id === s.payer)).join('')}</div><div class="own">${krw}${gift}</div></div></div>`;
+  sheet(`<h3>${rid ? '영수증 금액 적기' : isNew ? '금액만 적기' : '쓴 돈 고치기'}</h3>${rid || s.rcp ? img(rid || s.rcp, null, 'whole') : ''}<form data-f="spend" data-own="${own ? 'own' : s.payer}" data-cur="${s.cur === 'KRW' ? 'KRW' : 'L'}" autocomplete="off">
+<div class="f">낸 금액<span class="amtin"><input name="amt" inputmode="decimal" data-num value="${s.amt ? s.amt.toLocaleString('ko-KR') : ''}" placeholder="0" required aria-label="낸 금액">${kr ? '<span>원</span>' : `<button type="button" class="sw" role="switch" data-a="curt" aria-checked="${s.cur === 'KRW'}" aria-label="원으로 적기"><span>${esc(U())}</span><span>원</span></button>`}</span></div>
+<p class="f">항목</p><div class="cats">${M.CATS.map(c => `<button type="button" data-a="pickc" data-n="cat" data-v="${c}" aria-pressed="${c === s.cat}"><img src="img/cat/${ICON[c]}.svg" alt="">${c}</button>`).join('')}</div>
+${pay}
+<label class="f">무엇에<input name="title" value="${esc(s.title)}" placeholder="비우면 항목 이름" maxlength="40"></label><label class="f">가게<input name="place" value="${esc(s.place)}" maxlength="60"></label>
+<div class="f2"><label class="f">날짜<input type="date" name="date" value="${s.date}" required></label><label class="f">시각<input type="time" name="time" value="${esc(s.time || '')}"></label></div>
+${w === 'home' ? '' : `<p class="f">함께 쓴 사람 <span>(빠진 사람은 눌러서 끄기)</span></p><div class="chips${four}" data-parts>${ms.map(m => `<button type="button" data-a="partc" data-v="${m.id}" aria-pressed="${parts.includes(m.id)}">${esc(m.name)}${I('ok')}</button>`).join('')}</div>`}
+<input type="hidden" name="cat" value="${esc(s.cat)}"><input type="hidden" name="payer" value="${esc(s.payer)}"><input type="hidden" name="cur" value="${esc(s.cur)}"><button class="btn p savebar">저장</button></form>${rid ? `<button class="btn r" data-a="rdel" data-id="${rid}">이 영수증 지우기</button>` : isNew ? '' : `<button class="btn r" data-a="spdel" data-id="${s.id}">지우기</button>`}`);
+  fill($('#sheetIn')); if (isNew && !rid) $('[name=amt]').focus();
+}
+const blank = o => ({ date: today(), time: T.clockOf(T.now(), S.trip.tz), title: '', place: '', cat: '식사', amt: 0, cur: cur(), payer: way() === 'homes' ? S.trip.members[0].id : 'pub', parts: [], ...o });
+// 회비로 쓰는 여행에서 현지 돈을 카드로 낸 것. 공금(현금)에서 빼면 남은 돈이 틀어지므로 누구 카드인지 먼저 묻는다
+const byCard = q => q.r?.pay === 'card' && way() === 'club' && cur() !== 'KRW' && (q.r.cur || cur()) !== 'KRW';
+// 원으로 낸 영수증은 바트 현금이 아니라 통장이나 카드에서 나간 것이다
+const ofRcp = q => blank({ date: q.r?.date || q.date, time: q.r?.time || (q.r?.date && q.r.date !== q.date ? '' : q.time), ...(q.r?.cur === 'KRW' && cur() !== 'KRW' ? { cur: 'KRW', ...(way() === 'homes' ? {} : { payer: way() === 'home' ? 'card' : 'bank' }) } : q.r?.pay === 'card' && way() === 'home' ? { payer: 'card' } : {}), title: q.r?.title || '', place: q.r?.place || '', cat: q.r?.cat || '식사', amt: q.r?.total || 0 });
+function look(s) {
+  sheet(`<h3>${esc(s.title || s.cat)}</h3>${s.rcp ? img(s.rcp, null, 'whole') : ''}<dl><dt>금액</dt><dd class="num">${M.fm(s.amt, s.cur)}</dd><dt>항목</dt><dd>${esc(s.cat)}</dd>${s.place ? `<dt>가게</dt><dd>${esc(s.place)}</dd>` : ''}<dt>날짜</dt><dd class="num">${day(s.date)} ${esc(s.time || '')}</dd><dt>낸 돈</dt><dd>${esc(who(s.payer))}</dd></dl>`); fill($('#sheetIn'));
+}
+async function commit(keys, fn, msg, r, undo = true) {
+  try { await change(keys, fn); } catch (e) { console.error(e); toast('저장하지 못했습니다. 폰의 저장 공간을 확인해 주세요.'); return; }
+  closeSheet(); r(1); toast(msg, undo ? ['되돌리기', 'undo'] : null);
+}
+
+// ── 회비와 환전 ──
+function moves(kind) {
+  const fee = kind === 'fee', kr = cur() === 'KRW', L = lock(), a = S.moves.filter(m => m.kind === kind).sort((x, y) => x.date < y.date ? 1 : -1), rate = M.rateOf(S.trip, S.moves);
+  sheet(`<h3>${fee ? '회비' : kr ? '현금 찾기' : '환전'}</h3><p class="sub num">${fee ? `모두 ${W(a.reduce((x, m) => x + m.krw, 0))}을 걷었습니다.` : kr || !a.length ? (kr ? '통장에서 찾은 돈입니다.' : '원을 현지 돈으로 바꾼 것을 적습니다.') : `1${esc(U())}에 ${rt(rate)}원, 우리가 환전한 값입니다.`}</p>
+${L ? '' : `<form data-f="move" data-k="${kind}" autocomplete="off">${fee ? `<p class="f">낸 사람</p><div class="chips">${chip('who', 'all', '모두 같은 금액', true)}${members().map(m => chip('who', m.id, m.name, false)).join('')}</div><input type="hidden" name="who" value="all">` : ''}<label class="f">${fee ? '한 사람이 낸 금액' : way() === 'home' ? '바꾼 원화' : '통장에서 나간 돈'}<span class="amtin"><input name="krw" inputmode="numeric" data-num placeholder="0" required><span>원</span></span></label>${fee || kr ? '' : `<label class="f">받은 돈<span class="amtin"><input name="amt" inputmode="decimal" data-num placeholder="0" required><span>${esc(U())}</span></span></label>`}<label class="f">날짜<input type="date" name="date" value="${today()}" required></label><button class="btn p" style="margin-top:16px">넣기</button></form>`}
+${a.length ? `<p class="f">넣은 것</p>${a.map(m => `<div class="li"><span class="sp"><b>${fee ? esc(who(m.who)) : kr ? '현금' : F(m.amt)}</b><small class="num">${day(m.date)}</small></span><b class="num">${W(m.krw)}</b>${L ? '' : `<button type="button" class="ed" data-a="mvdel" data-id="${m.id}">지우기</button>`}</div>`).join('')}` : ''}`);
+}
+// ── 정산 ──
+const COL = ['#58308f', '#9a78c9', '#c9b5e4', '#2f7d8c', '#8fb07a', '#b9b3c2'];
+function settle() {
+  const s = M.settle(S.trip, S.spends, S.moves); if (s.noRate) return lock() ? lockSheet() : askRate();
+  const a = Object.entries(s.cat).sort((x, y) => y[1] - x[1]), top = a.length > 6 ? [...a.slice(0, 5), ['나머지', a.slice(5).reduce((x, y) => x + y[1], 0)]] : a;
+  sheet(`<h3>${way() === 'home' ? '어디에 썼나' : '정산'}</h3><p class="sub">지금까지 쓴 돈</p><p class="amt num">${W(s.total)}</p>${top.length ? `${way() === 'home' ? '' : '<p class="f">어디에 썼나</p>'}<div class="strip" aria-hidden="true">${top.map((x, i) => `<i style="flex:${x[1]};background:${COL[i]}"></i>`).join('')}</div><div class="key">${top.map((x, i) => `<div><i style="background:${COL[i]}"></i>${esc(x[0])}<span class="num">${W(x[1])}</span></div>`).join('')}</div>` : ''}${s.gift ? `<p class="tip num">한턱낸 돈 ${W(s.gift)}은 뺐습니다.</p>` : ''}${way() === 'home' ? '' : `<button class="btn p" style="margin-top:18px" data-a="table">${way() === 'homes' ? '집끼리 주고받을 돈 보기' : '회원별 정산표 보기'}</button>`}`);
+}
+const askRate = () => sheet(`<h3>환율</h3><p>${esc(josa(U(), '을', '를'))} 원으로 바꿀 때 씁니다.</p><form data-f="rate"><label class="f">1${esc(U())}에<span class="amtin"><input name="rate" inputmode="decimal" value="${S.trip.rate || ''}" placeholder="0" required><span>원</span></span></label><button class="btn p" style="margin-top:16px">저장</button></form>`);
+function tableHomes(v, s) {
+  const h = M.settleHomes(S.trip, s), nm = no => esc(homeName(h.rows.find(r => r.no === no)));
+  const mem = isMember();
+  v.innerHTML = `<a class="back" href="${mem ? '#all' : '#money'}">${I('l')}${mem ? '전체' : '경비'}</a><h1>${mem ? '정산 결과' : '집끼리 정산'}</h1>` + (s.noRate ? (mem ? '<p class="blank">총무가 아직 정산하는 중입니다.</p>' : '<p class="blank">환율을 먼저 적어 주세요.</p><button class="btn p" data-a="rate">환율 적기</button>') : `<section class="chk">${h.pays.map(p => `<div class="give"><span class="sp"><b>${nm(p.from)}</b>에서 <b>${nm(p.to)}</b>로</span><b class="num">${W(p.krw)}</b></div>`).join('') || '<p>주고받을 돈이 없습니다.</p>'}</section>${h.rows.map(r => `<section class="per"><div class="row"><h2 class="sp">${nm(r.no)}</h2>${r.get ? `<span class="sub">${r.get < 0 ? '더 낼 돈' : '받을 돈'}</span><b class="num${r.get < 0 ? ' neg' : ''}">${W(Math.abs(r.get))}</b>` : '<span class="sub">없음</span>'}</div><p class="sub sm">${r.ids.map(id => esc(nameOf(id)) + ({ 0.5: ' 절반', 0: ' 안 냄' }[S.trip.members.find(m => m.id === id).w] || '')).join(', ')}</p>${mem ? '' : `<dl><dt>낸 돈</dt><dd class="num">${W(r.paid)}</dd><dt>이 집 몫</dt><dd class="num">${W(r.share)}</dd></dl>`}</section>`).join('')}${mem ? '' : '<button class="btn" style="margin-top:22px" data-a="sendSettle">카톡으로 보내기</button>'}`);
+}
+function table(v) {
+  const s = M.settle(S.trip, S.spends, S.moves); if (way() === 'home') return go('#money'); if (way() === 'homes') return tableHomes(v, s);
+  v.innerHTML = `<a class="back" href="#money">${I('l')}경비</a><h1>회원별 정산표</h1>` + (s.noRate ? '<p class="blank">환율을 먼저 적어 주세요.</p><button class="btn p" data-a="settle">환율 적기</button>' : `<p class="sub num" style="margin-top:8px">${s.left < 0 ? '모자란' : '남은'} 공금 ${W(Math.abs(s.left))}을 나눈 것입니다.${cur() === 'KRW' || !s.rate ? '' : ` 1${esc(josa(U(), '은', '는'))} ${rt(s.rate)}원으로 셌습니다.`}</p>${s.rows.map(r => `<section class="per"><div class="row"><h2 class="sp">${esc(who(r.id))}</h2><span class="sub">${r.get < 0 ? '더 낼 돈' : '받을 돈'}</span><b class="num${r.get < 0 ? ' neg' : ''}">${W(Math.abs(r.get))}</b></div><dl><dt>낸 회비</dt><dd class="num">${W(r.fee)}</dd>${r.paid ? `<dt>개인 돈으로 낸 것</dt><dd class="num">${W(r.paid)}</dd>` : ''}<dt>내 몫</dt><dd class="num">${W(r.share)}</dd></dl></section>`).join('')}<button class="btn" style="margin-top:22px" data-a="sendSettle">카톡으로 보내기</button>`);
+}
+function pick(f, n, v) {
+  const set = (k, x) => { f[k].value = x; f.querySelectorAll(`[data-n=${k}]`).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === x)); };
+  const was = f.payer?.value, c0 = f.cur?.value; set(n, v); if (!f.payer) return;
+  // 공금(현금)은 현지 돈, 회비 통장은 원으로만 센다. 한쪽을 고르면 다른 쪽을 맞춘다
+  const p = f.payer.value;
+  if (n === 'payer') { if (p === 'bank') set('cur', 'KRW'); else if (p === 'pub' || was === 'bank') set('cur', cur()); }
+  if (n === 'cur' && cur() !== 'KRW') { if (v === 'KRW' && p === 'pub') set('payer', way() === 'home' ? 'card' : 'bank'); else if (v !== 'KRW' && p === 'bank') set('payer', 'pub'); }
+  // 영수증의 바트 금액이 그대로 원이 되지 않게, 돈 종류가 바뀌면 그 돈의 금액을 새로 적는다(되돌리면 전에 적은 금액)
+  const c1 = f.cur.value; if (n === 'payer' && c1 !== c0 && (E?.rid || E?.s.id)) { f.dataset['a' + c0] = f.amt.value; f.amt.value = f.dataset['a' + c1] ?? (c1 === 'KRW' ? f.krw?.value || '' : ''); if (!f.amt.value) { toast(c1 === 'KRW' ? '통장에서 빠져나간 금액을 원으로 적어 주세요' : `금액을 ${U()}로 적어 주세요`); f.amt.focus(); } }
+  f.dataset.own = ['pub', 'bank'].includes(f.payer.value) ? f.payer.value : 'own'; f.dataset.cur = f.cur.value === 'KRW' ? 'KRW' : 'L'; $('.sw', f)?.setAttribute('aria-checked', f.cur.value === 'KRW');
+}
+export const acts = {
+  sp: () => form(blank()),
+  spend: b => { const s = S.spends.find(x => x.id === b.dataset.id); if (s) lock() ? look(s) : form(s); },
+  pickc: b => pick(b.closest('form'), b.dataset.n, b.dataset.v),
+  curt: b => { const f = b.closest('form'); pick(f, 'cur', f.cur.value === 'KRW' ? cur() : 'KRW'); },
+  rate: () => lock() ? lockSheet() : askRate(),
+  partc: b => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'),
+  spdel: (b, r) => commit(['spends'], () => { S.spends = S.spends.filter(s => s.id !== b.dataset.id); }, '지웠습니다', r),
+  ryes: (b, r) => { const q = S.rcps.find(x => x.id === b.dataset.id); if (!q || q.st !== 'ask') return; commit(['spends', 'rcps'], () => { S.spends.push({ ...ofRcp(q), id: uid(), rate: M.rateOf(S.trip, S.moves), rcp: q.id }); S.rcps = S.rcps.filter(x => x !== q); }, `${q.r.title || '영수증'} ${M.fm(q.r.total, q.r.cur || cur())} ${ofRcp(q).date === today() ? '' : day(ofRcp(q).date) + '에 '}적었습니다`, r); },
+  ragain: b => { b.disabled = true; return again(b.dataset.id); },
+  rfix: b => { const q = S.rcps.find(x => x.id === b.dataset.id); if (q) form(byCard(q) ? { ...ofRcp(q), payer: chiefOf(S.trip) } : ofRcp(q), q.id); },
+  rdel: (b, r) => commit(['rcps'], () => { S.rcps = S.rcps.filter(x => x.id !== b.dataset.id); }, '영수증을 지웠습니다', r),
+  rview: async b => { const p = await pic(b.dataset.id); if (!p) return; const u = URL.createObjectURL(p), d = document.createElement('dialog'); d.className = 'big'; d.innerHTML = `<img src="${u}" alt="영수증 사진"><button class="btn p">닫기</button>`; document.body.append(d); d.addEventListener('close', () => { URL.revokeObjectURL(u); d.remove(); }); d.addEventListener('click', () => d.close()); d.showModal(); },
+  fee: () => moves('fee'), ex: () => moves('ex'), settle, table: () => go('#money/settle'),
+  mvdel: (b, r) => commit(['moves'], () => { S.moves = S.moves.filter(m => m.id !== b.dataset.id); }, '지웠습니다', r),
+  sendSettle: async () => { const s = M.settle(S.trip, S.spends, S.moves), t = `[${S.trip.name}] 정산\n` + (way() === 'homes' ? (h => h.pays.map(p => `${homeName(h.rows.find(r => r.no === p.from))}에서 ${homeName(h.rows.find(r => r.no === p.to))}로 ${W(p.krw)}`).join('\n') || '주고받을 돈이 없습니다')(M.settleHomes(S.trip, s)) : s.rows.map(r => `${who(r.id)}: ${r.get < 0 ? '더 낼 돈' : '받을 돈'} ${W(Math.abs(r.get))}`).join('\n')); try { if (navigator.share) await navigator.share({ text: t }); else { await navigator.clipboard.writeText(t); toast('복사했습니다. 카톡에 붙여 넣으세요.'); } } catch (e) { if (e.name !== 'AbortError') toast('보내지 못했습니다'); } }
+};
+export const forms = {
+  spend: (f, r) => {
+    const amt = M.num(f.amt.value), g = k => f[k].value.trim(), { s, rid } = E, own = f.dataset.own === 'own';
+    if (!amt) return void toast('금액을 숫자로 적어 주세요');
+    const on = [...f.querySelectorAll('[data-parts] [aria-pressed=true]')].map(b => b.dataset.v); if (!on.length && way() !== 'home') return void toast('함께 쓴 사람을 한 명 이상 골라 주세요');
+    const base = M.present(S.trip, g('date')), same = on.length === base.length && base.every(x => on.includes(x)), krw = own && f.krw && g('cur') !== 'KRW' ? M.num(f.krw.value) : null;
+    // 날짜를 바꿔 그날 있던 사람이 달라져도, 사람을 직접 고르지 않았으면 '그날 있던 사람 모두'로 둔다
+    const auto = !(s.parts || []).length && on.length === M.sharers(s, S.trip).length && M.sharers(s, S.trip).every(x => on.includes(x));
+    const n = { ...s, amt, cat: g('cat'), payer: g('payer'), cur: g('cur'), title: g('title'), place: g('place'), date: g('date'), time: g('time'), parts: same || auto || way() === 'home' ? [] : on, gift: own && !!f.gift?.checked, krw: krw || undefined, rate: s.rate ?? M.rateOf(S.trip, S.moves) };
+    if (rid) n.rcp = rid;
+    commit(rid ? ['spends', 'rcps'] : ['spends'], () => { if (s.id) S.spends = S.spends.map(x => x.id === s.id ? n : x); else S.spends.push({ ...n, id: uid() }); if (rid) S.rcps = S.rcps.filter(x => x.id !== rid); }, s.id ? '고쳤습니다' : `${M.fm(amt, n.cur)} 적었습니다`, r);
+  },
+  move: (f, r) => {
+    const k = f.dataset.k, krw = M.num(f.krw.value), amt = k === 'ex' ? (cur() === 'KRW' ? krw : M.num(f.amt.value)) : 0, date = f.date.value; if (!krw || (k === 'ex' && !amt)) return void toast('금액을 숫자로 적어 주세요');
+    commit(['moves'], () => { if (k === 'ex') S.moves.push({ id: uid(), date, kind: 'ex', krw, amt }); else (f.who.value === 'all' ? S.trip.members.map(m => m.id) : [f.who.value]).forEach(w => S.moves.push({ id: uid(), date, kind: 'fee', who: w, krw })); }, k === 'ex' ? '환전을 적었습니다' : '회비를 적었습니다', r);
+  },
+  rate: async (f, r) => { const n = +f.rate.value.replace(/,/g, '').trim(); if (!(n > 0)) return void toast('숫자로 적어 주세요'); try { await saveTrip({ ...S.trip, rate: n }, G.people); } catch { return void toast('저장하지 못했습니다'); } r(1); settle(); }
+};

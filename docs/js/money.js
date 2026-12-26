@@ -1,0 +1,61 @@
+// 돈 계산(화면과 떨어진 순수 계산)
+// 쓴 돈 spends: {id, date, time, title, place, cat, amt, cur, krw, rate, payer:'pub'|'bank'|사람 id, gift, parts:[], rcp}
+//   krw = 카드로 실제 빠져나간 원화(알 때만), rate = 적을 때의 환율(기록용), parts가 비면 그날 있던 사람 모두
+// 드나든 돈 moves: {id, date, kind:'fee', who, krw} 회비   {id, date, kind:'ex', krw, amt} 통장에서 환전
+export const CATS = ['식사', '술·음료', '골프', '교통', '마사지', '쇼핑', '팁', '용돈', '숙소·항공', '그 밖'];
+const CUR = { THB: ['바트', '฿'], JPY: ['엔', '¥'], VND: ['동', '₫'], PHP: ['페소', '₱'], TWD: ['대만 달러', 'NT$'], CNY: ['위안', '¥'], MYR: ['링깃', 'RM'], SGD: ['싱가포르 달러', 'S$'], USD: ['달러', '$'], KRW: ['원', ''] };
+export const unit = c => (CUR[c] || ['현지 돈', ''])[0];
+export const fm = (n, c) => { const s = Math.abs(n).toLocaleString('ko-KR', { maximumFractionDigits: c === 'KRW' ? 0 : 2 }), u = CUR[c], neg = n < 0 && s !== '0' ? '-' : ''; return neg + (c === 'KRW' ? s + '원' : u ? u[1] + s : s); };
+export const num = t => { const s = String(t ?? '').replace(/[,\s]/g, ''); return /^\d+(\.\d{1,2})?$/.test(s) ? +s : null; };
+const add = (a, k, v) => { a[k] = (a[k] || 0) + v; };
+const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
+
+// 1바트가 몇 원인지: 우리가 환전한 값의 평균. 환전이 없으면 직접 적은 값(trip.rate)
+export function rateOf(tr, moves) {
+  if (tr.cur === 'KRW') return 1;
+  const ex = moves.filter(m => m.kind === 'ex'), a = sum(ex, m => m.amt);
+  return a > 0 ? sum(ex, m => m.krw) / a : tr.rate || null;
+}
+export const krwOf = (s, rate) => s.cur === 'KRW' ? s.amt : s.krw || (rate ? s.amt * rate : 0);
+export const cash = (spends, moves) => sum(moves.filter(m => m.kind === 'ex'), m => m.amt) - sum(spends.filter(s => s.payer === 'pub'), s => s.amt);
+export const bank = (spends, moves) => sum(moves, m => m.kind === 'fee' ? m.krw : -m.krw) - sum(spends.filter(s => s.payer === 'bank'), s => s.amt);
+// 그날 있던 사람. 먼저 돌아간 사람은 돌아간 다음 날부터 뺀다
+export function present(tr, date) { const a = tr.members.filter(m => !tr.left[m.id] || date <= tr.left[m.id]).map(m => m.id); return a.length ? a : tr.members.map(m => m.id); }
+export const sharers = (s, tr) => { const p = (s.parts || []).filter(id => tr.members.some(m => m.id === id)); return p.length ? p : present(tr, s.date); };
+
+// 여러 집 여행: 사람마다 집 번호(home)와 몫(w: 1 어른, 0.5 아이, 0 안 냄)
+export function homes(tr) { const m = new Map(); tr.members.forEach(x => { const k = x.home || 1; m.has(k) ? m.get(k).push(x.id) : m.set(k, [x.id]); }); return [...m].sort((a, b) => a[0] - b[0]).map(([no, ids]) => ({ no, ids })); }
+const weight = (tr, id) => tr.way === 'homes' ? tr.members.find(m => m.id === id)?.w ?? 1 : 1;
+// 집끼리 정산: 집마다 더하고, 가장 적은 횟수로 주고받는다
+export function settleHomes(tr, s) {
+  const rows = homes(tr).map(h => { const a = s.rows.filter(r => h.ids.includes(r.id)), t = k => sum(a, r => r[k]); return { ...h, paid: t('paid'), share: t('share'), get: t('get') }; });
+  const up = rows.filter(r => r.get > 0).map(r => ({ no: r.no, a: r.get })).sort((x, y) => y.a - x.a), dn = rows.filter(r => r.get < 0).map(r => ({ no: r.no, a: -r.get })).sort((x, y) => y.a - x.a), pays = [];
+  for (let i = 0, j = 0; i < dn.length && j < up.length;) { const a = Math.min(dn[i].a, up[j].a); if (a > 0) pays.push({ from: dn[i].no, to: up[j].no, krw: a }); dn[i].a -= a; up[j].a -= a; if (!dn[i].a) i++; if (!up[j].a) j++; }
+  return { rows, pays };
+}
+
+// 정산: 받을 돈 = 낸 회비 + 대신 낸 돈 - 내 몫. 모두 더하면 남은 공금(통장 + 남은 현금)과 같다
+export function settle(tr, spends, moves) {
+  const rate = rateOf(tr, moves), fee = {}, paid = {}, share = {}, cat = {}; let total = 0, gift = 0;
+  for (const m of moves) if (m.kind === 'fee') add(fee, m.who, m.krw);
+  for (const s of spends) {
+    const w = krwOf(s, rate), own = s.payer !== 'pub' && s.payer !== 'bank';
+    if (own && s.gift) { gift += w; continue; } // 한턱낸 돈은 나누지 않는다
+    total += w; add(cat, s.cat, w); if (own) add(paid, s.payer, w);
+    const p = sharers(s, tr), ws = p.map(id => weight(tr, id)), all = sum(ws, x => x); p.forEach((id, i) => add(share, id, all ? w * ws[i] / all : w / p.length));
+  }
+  const left = bank(spends, moves) + cash(spends, moves) * (rate || 0);
+  const rows = tr.members.map(m => { const f = fee[m.id] || 0, p = paid[m.id] || 0, h = share[m.id] || 0; return { id: m.id, fee: f, paid: p, share: h, get: f + p - h }; });
+  // 1원 단위로 맞추고, 반올림 차이는 끝자리가 큰 사람부터
+  const goal = Math.round(sum(rows, r => r.get)), fl = rows.map(r => Math.floor(r.get)); let d = goal - sum(fl, x => x);
+  rows.map((r, i) => [r.get - fl[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { rows[i].get = fl[i] + (d-- > 0 ? 1 : 0); });
+  return { rate, total, gift, left, rows, cat, noRate: !rate && (spends.some(s => s.cur !== 'KRW' && !s.krw)) };
+}
+export const byDate = list => { const m = new Map(); [...list].sort((a, b) => a.date !== b.date ? (a.date < b.date ? 1 : -1) : (a.time || '') !== (b.time || '') ? ((a.time || '') < (b.time || '') ? 1 : -1) : a.id < b.id ? 1 : -1).forEach(s => m.has(s.date) ? m.get(s.date).push(s) : m.set(s.date, [s])); return [...m]; };
+// AI가 준 합계 줄 자리 [위, 왼쪽, 아래, 오른쪽] 0~1000 → 넉넉히 넓힌 자를 자리(0~1). 이상하면 null = 사진 전체를 보여 준다
+export function cropBox(b) {
+  if (!Array.isArray(b) || b.length !== 4 || !b.every(n => Number.isFinite(n) && n >= 0 && n <= 1000)) return null;
+  const [t, l, d, r] = b, h = d - t, w = r - l; if (h < 5 || w < 30 || h > 350) return null;
+  const py = Math.max(h * .6, 14), px = 25, y = Math.max(0, t - py), x = Math.max(0, l - px);
+  return { x: x / 1000, y: y / 1000, w: (Math.min(1000, r + px) - x) / 1000, h: (Math.min(1000, d + py) - y) / 1000 };
+}
