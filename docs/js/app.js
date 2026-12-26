@@ -55,7 +55,7 @@ addEventListener('hashchange', () => { draw(); scrollTo(0, 0); view.focus({ prev
 // 지금 보는 메뉴를 또 누르면 맨 위로 올리고 한 번 깜빡여, 이미 그 화면인 것을 알린다
 nav.addEventListener('click', e => { const a = e.target.closest('a'); if (!a || a.hash !== location.hash) return; e.preventDefault(); draw(); scrollTo({ top: 0, behavior: 'smooth' }); view.classList.remove('again'); void view.offsetWidth; view.classList.add('again'); });
 pullUp(nav, () => { if (!sheetOpen()) $('.add', nav).click(); });
-matchMedia('(min-width:640px)').addEventListener('change', () => draw(true));
+matchMedia('(min-width:640px)').addEventListener('change', () => { if (S.trip) draw(true); });
 // 남은 시간은 1분마다, 그리고 앱으로 돌아왔을 때 새로 센다
 const tick = () => { if (document.hidden || sheetOpen() || !S.trip) return; const k = route()[0]; if (k === 'voucher' || (k === 'plan' && !plan.tick())) draw(true); };
 setInterval(tick, 60000); document.addEventListener('visibilitychange', tick);
