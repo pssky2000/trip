@@ -1,7 +1,8 @@
 // 돈 계산(화면과 떨어진 순수 계산)
 // 쓴 돈 spends: {id, date, time, title, place, cat, amt, cur, krw, rate, payer:'pub'|'bank'|사람 id, gift, parts:[], rcp}
 //   krw = 카드로 실제 빠져나간 원화(알 때만), rate = 적을 때의 환율(기록용), parts가 비면 그날 있던 사람 모두
-// 드나든 돈 moves: {id, date, kind:'fee', who, krw} 회비   {id, date, kind:'ex', krw, amt} 통장에서 환전
+// 드나든 돈 moves: {id, date, kind:'fee', who, krw} 회비   {id, date, kind:'ex', krw, amt, who?} 환전. who가 있으면 그 사람 개인 돈으로 바꿔 공금에 넣은 것(통장은 그대로)
+//   {id, date, kind:'in', krw, memo} 이자처럼 통장에 들어온 그 밖의 돈   {id, date, kind:'pay', who, krw | amt, memo} 정산하고 돌려준 돈: krw면 통장, amt면 현금에서   {id:'fin', date, kind:'fin'} 정산을 마친 날
 export const CATS = ['식사', '술·음료', '골프', '교통', '마사지', '쇼핑', '팁', '용돈', '숙소·항공', '그 밖'];
 const CUR = { THB: ['바트', '฿'], JPY: ['엔', '¥'], VND: ['동', '₫'], PHP: ['페소', '₱'], TWD: ['대만 달러', 'NT$'], CNY: ['위안', '¥'], MYR: ['링깃', 'RM'], SGD: ['싱가포르 달러', 'S$'], USD: ['달러', '$'], KRW: ['원', ''] };
 export const unit = c => (CUR[c] || ['현지 돈', ''])[0];
@@ -17,8 +18,8 @@ export function rateOf(tr, moves) {
   return a > 0 ? sum(ex, m => m.krw) / a : tr.rate || null;
 }
 export const krwOf = (s, rate) => s.cur === 'KRW' ? s.amt : s.krw || (rate ? s.amt * rate : 0);
-export const cash = (spends, moves) => sum(moves.filter(m => m.kind === 'ex'), m => m.amt) - sum(spends.filter(s => s.payer === 'pub'), s => s.amt);
-export const bank = (spends, moves) => sum(moves, m => m.kind === 'fee' ? m.krw : -m.krw) - sum(spends.filter(s => s.payer === 'bank'), s => s.amt);
+export const cash = (spends, moves) => sum(moves.filter(m => m.kind === 'ex'), m => m.amt) - sum(moves.filter(m => m.kind === 'pay'), m => m.amt || 0) - sum(spends.filter(s => s.payer === 'pub'), s => s.amt);
+export const bank = (spends, moves) => sum(moves, m => m.kind === 'fee' || m.kind === 'in' ? m.krw : m.kind === 'pay' || (m.kind === 'ex' && !m.who) ? -(m.krw || 0) : 0) - sum(spends.filter(s => s.payer === 'bank'), s => s.amt);
 // 그날 있던 사람. 먼저 돌아간 사람은 돌아간 다음 날부터 뺀다
 export function present(tr, date) { const a = tr.members.filter(m => !tr.left[m.id] || date <= tr.left[m.id]).map(m => m.id); return a.length ? a : tr.members.map(m => m.id); }
 export const sharers = (s, tr) => { const p = (s.parts || []).filter(id => tr.members.some(m => m.id === id)); return p.length ? p : present(tr, s.date); };
@@ -36,10 +37,10 @@ export function settleHomes(tr, s) {
 
 // 영수증에서 적은 돈의 번호. 두 폰에서 같은 영수증을 [맞음] 해도 같은 번호라 한 번만 적힌다
 export const rcpId = rid => 'e' + rid;
-// 정산: 받을 돈 = 낸 회비 + 대신 낸 돈 - 내 몫. 모두 더하면 남은 공금(통장 + 남은 현금)과 같다
+// 정산: 받을 돈 = 낸 회비 + 대신 낸 돈(개인 돈 환전도) + 이자 몫 - 내 몫 - 이미 돌려준 돈. 모두 더하면 남은 공금(통장 + 남은 현금)과 같다
 export function settle(tr, spends, moves) {
-  const rate = rateOf(tr, moves), fee = {}, paid = {}, share = {}, cat = {}; let total = 0, gift = 0;
-  for (const m of moves) if (m.kind === 'fee') add(fee, m.who, m.krw);
+  const rate = rateOf(tr, moves), fee = {}, paid = {}, share = {}, back = {}, cat = {}, inc = sum(moves.filter(m => m.kind === 'in'), m => m.krw) / (tr.members.length || 1); let total = 0, gift = 0;
+  for (const m of moves) { if (m.kind === 'fee') add(fee, m.who, m.krw); if (m.kind === 'ex' && m.who) add(paid, m.who, m.krw); if (m.kind === 'pay') add(back, m.who, m.amt ? m.amt * (rate || 0) : m.krw); }
   for (const s of spends) {
     const w = krwOf(s, rate), own = s.payer !== 'pub' && s.payer !== 'bank';
     if (own && s.gift) { gift += w; continue; } // 한턱낸 돈은 나누지 않는다
@@ -48,8 +49,8 @@ export function settle(tr, spends, moves) {
   }
   const left = bank(spends, moves) + cash(spends, moves) * (rate || 0), known = id => tr.members.some(m => m.id === id);
   // 명단에 없는 사람이 낸 돈이 있으면 합이 맞지 않는다(off). 화면에서 알린다
-  const off = moves.some(m => m.kind === 'fee' && !known(m.who)) || (tr.way !== 'home' && spends.some(s => !s.gift && s.payer !== 'pub' && s.payer !== 'bank' && !known(s.payer)));
-  const rows = tr.members.map(m => { const f = fee[m.id] || 0, p = paid[m.id] || 0, h = share[m.id] || 0; return { id: m.id, fee: f, paid: p, share: h, get: f + p - h }; });
+  const off = moves.some(m => (m.kind === 'fee' || m.kind === 'pay' || (m.kind === 'ex' && m.who)) && !known(m.who)) || (tr.way !== 'home' && spends.some(s => !s.gift && s.payer !== 'pub' && s.payer !== 'bank' && !known(s.payer)));
+  const rows = tr.members.map(m => { const f = fee[m.id] || 0, p = paid[m.id] || 0, h = share[m.id] || 0, b = back[m.id] || 0; return { id: m.id, fee: f, paid: p, share: h, inc, back: b, get: f + p + inc - h - b }; });
   // 1원 단위로 맞추고, 반올림 차이는 끝자리가 큰 사람부터
   const goal = Math.round(sum(rows, r => r.get)), fl = rows.map(r => Math.floor(r.get)); let d = goal - sum(fl, x => x);
   rows.map((r, i) => [r.get - fl[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { rows[i].get = fl[i] + (d-- > 0 ? 1 : 0); });

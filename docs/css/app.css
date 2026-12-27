@@ -167,3 +167,7 @@ dialog.phv{color:#fff;flex-direction:column;padding:calc(6px + env(safe-area-ins
 .inp p{margin-top:12px}
 .inp .btn{margin-top:24px}
 .warn.one{display:block;margin-top:14px;padding:14px 16px;font-weight:400}.warn.one b{display:block;font-size:17px;font-weight:700}
+/* 정산 결과 */
+.rest,.paid{padding:4px 16px}
+.calc{margin-top:18px}
+.calc summary{min-height:48px;display:flex;align-items:center;font-weight:600;color:var(--key);cursor:pointer}
