@@ -226,3 +226,5 @@ dl .mt{grid-column:1/-1;border-bottom:0;min-height:0;padding:12px 0 4px}dl .mm{g
 #sheetIn>.x:active::before{background:#e2dfe6}
 #sheetIn .btn>.i{width:21px;height:21px;flex:none}.btns.three .btn{padding-inline:4px;gap:5px}
 @media(min-width:640px) and (min-height:480px){#sheet{scroll-padding-bottom:88px}#sheetIn>.x{position:sticky;z-index:3;margin-top:14px;min-height:74px}#sheetIn>.x::before{inset:10px 20px}#sheetIn .savebar{bottom:75px}}
+.syo{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;font-size:15px;color:var(--sub)}.syo .ed{min-height:48px}
+#syre[hidden]{display:none}
