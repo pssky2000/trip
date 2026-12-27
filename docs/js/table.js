@@ -11,7 +11,7 @@ export function tables(tr, people, d, when) {
   const bank = M.bank(d.spends, d.moves), cash = M.cash(d.spends, d.moves), own = d.spends.filter(s => s.gift && s.payer !== 'pub' && s.payer !== 'bank');
   // 한눈에
   const a = [['=', tr.name], [`${tr.from}부터 ${tr.to}까지`], [], ['# 여행'], ['어디', [tr.country, tr.city].filter(Boolean).join(' ')], ['함께 간 사람', ms.map(m => m.name).join(', ')], ['일정', d.items.length], [], ['# 돈'], ...(way === 'club' ? [['회비 통장', K(bank)], ...(kr ? [['남은 현금', K(cash)]] : [[`남은 ${u}`, F(cash, tr.cur)]])] : []), ['모두 쓴 돈', K(st.total)], ...(st.gift ? [['한턱으로 낸 돈', K(st.gift), '나누지 않은 돈']] : []), ...(rate && !kr ? [[`1${u}`, F(+rate.toFixed(4), 'RATE'), d.moves.some(m => m.kind === 'ex') ? '우리가 환전한 값' : '적어 둔 환율']] : []), [], ['# 어디에 썼나'], ...Object.entries(st.cat).sort((x, y) => y[1] - x[1]).map(([k, v]) => [k, K(v)]), ['=', '합계', K(st.total)]];
-  out.push({ id: 101, name: '한눈에', w: [170, 260, 260], head: 0, rows: [...a, [], [`앱에서 만든 표입니다(${when}). 여기서 고친 것은 앱에 들어가지 않고, 다시 만들면 지워집니다. 따로 적을 것은 새 탭을 만들어 적어 주세요.`]] });
+  out.push({ id: 101, name: '한눈에', w: [170, 260, 260], head: 0, rows: [...a, [], [`앱에서 만든 표입니다(${when}). 앱에서 고치면 저절로 바뀌고, 여기서 고친 것은 지워집니다. 따로 적을 것은 새 탭을 만들어 적어 주세요.`]] });
   out.push({ id: 102, name: '일정', w: [130, 60, 60, 70, 230, 210, 420], head: 1, rows: [['날짜', '시각', '끝', '종류', '무엇', '어디', '메모'], ...[...d.items].sort(byT).map(i => [day(i), i.time || '', i.end || '', KIND[i.type] || '', i.title || '', i.place || '', i.memo || ''])] });
   const sp = [...d.spends].sort(byT), fw = !kr;
   out.push({ id: 103, name: '지출', w: [130, 60, 220, 170, 90, ...(fw ? [100] : []), 110, 150, 180, 240, 70], head: 1, rows: [['날짜', '시각', '무엇', '어디', '항목', ...(fw ? [u] : []), '원', '낸 돈', '함께 쓴 사람', '메모', '영수증'],

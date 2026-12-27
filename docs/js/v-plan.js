@@ -14,10 +14,11 @@ let day = null, mode = 'list', showPast = false;
 const find = id => S.items.find(i => i.id === id);
 const today = () => T.dayOf(T.now(), S.trip.tz);
 const lock = () => isMember() || locked(S.trip, T.now());
+export const pickDay = d => { of = S.trip.id; day = d; showPast = false; spot = 0; };
 let of = ''; // 보고 있던 여행. 여행이 바뀌면 날짜를 새로 고른다
 
 function days() { const a = []; for (let d = S.trip.from; d <= S.trip.to; d = T.addDay(d, 1)) a.push(d); return a; }
-const title = i => ['move', 'flight', 'hotel', 'rest'].includes(i.type) || !i.place ? i.title : i.place;
+export const title = i => ['move', 'flight', 'hotel', 'rest'].includes(i.type) || !i.place ? i.title : i.place;
 const under = i => title(i) === i.title ? i.place : i.title;
 let nums = {}, spot = 0; // 일정 → 지도에 들르는 순서, 지도에서 크게 보는 곳(0이면 전체 길)
 const canSpot = st => navigator.onLine && (!st.every(kr) || K.ready());
@@ -57,7 +58,7 @@ export function render(v) {
   const onMap = P.stops(todo).length ? todo : list, sts = P.stops(onMap); nums = {}; if (sts.length > 1) sts.forEach((s, n) => s.ids.forEach(id => { nums[id] = n + 1; })); nums.go = canSpot(sts); if (spot > sts.length || !nums.go || sts.length < 2) spot = 0;
   const ls = (past.length ? `<button class="more" data-a="past">지난 일정 ${past.length}개 ${showPast ? '접기' : '보기'}</button>${showPast ? past.map(i => row(i, 1)).join('') : ''}` : '') + (rest.map(i => row(i)).join('') || (list.length ? '<p class="blank">오늘 남은 일정이 없습니다.</p>' : '<p class="blank">아직 일정이 없습니다.</p>')) + (L ? '' : `<div class="todo2"><button data-a="new">${mi('pin')}<span class="sp"><b>일정 넣기</b><small>갈 곳이나 할 일을 더합니다</small></span>${I('r')}</button>${list.length ? `<button data-a="daysend">${mi('send')}<span class="sp"><b>${isT ? '오늘' : T.dnum(day) + '일'} 일정 카톡 보내기</b><small>하루 일정을 글로 보냅니다</small></span>${I('r')}</button>` : ''}</div>`);
   v.innerHTML = `<div class="wide"><div class="c1">${bar()}<h1 class="hid">${T.mnum(day)}월 ${T.dnum(day)}일 일정</h1>
-${dayBar(ds, day, td, 'day')}
+${dayBar(ds, day, td, 'day')}<a class="allp${old ? ' up' : ''}" href="#week">전체 일정표${I('r')}</a>
 ${old ? `<div class="oldb"><span class="sp">${L ? '지난 여행이라 보기만 됩니다.' : '지난 여행을 고치는 중입니다.'}</span>${isChief() ? `<button data-a="${L ? 'unlock' : 'relock'}">${L ? '잠금 풀기' : '잠그기'}</button>` : ''}</div>` : ''}${hero ? ticket(hero, !!nx) : ''}${wide ? '' : '</div><div class="c2">'}<div class="hd"><h2>${day < td && !old ? '지난 일정' : !isT ? '이날 일정' : '오늘 일정'}</h2><div class="seg"><button data-a="mode" data-m="list" aria-pressed="${mode === 'list'}">목록</button><button data-a="mode" data-m="map" aria-pressed="${mode === 'map'}">지도</button></div></div>
 ${wide ? `${ls}</div><div class="c2 mapc"><h2 class="sec">${!isT ? '이날 들르는 곳' : P.stops(todo).length ? '오늘 남은 곳' : '오늘 들른 곳'}</h2>` : ''}${mp ? mapHtml(onMap, wide) : ''}${wide ? '' : ls}</div></div>`; // 펼친 화면은 왼쪽이 일정 모두, 오른쪽이 지도
   if (mp) { const st = sts; if (st.length && st.every(kr)) { const again = () => { if (v.isConnected && location.hash.startsWith('#plan') || !location.hash) render(v); }; if (K.ready()) K.draw(st, again, spot); K.ask(again); } }
@@ -79,7 +80,7 @@ ${stopRows(st, none, wide)}`;
 
 function detail(id) {
   const i = find(id), L = lock();
-  sheet(`${hero(i)}<h3>${esc(title(i))}</h3><dl><dt>시각</dt><dd class="num">${T.dnum(i.date)}일 ${esc(i.time || '미정')}${i.end ? '부터 ' + esc(i.end) : ''}</dd>${under(i) ? `<dt>${title(i) === i.title ? '장소' : '할 일'}</dt><dd>${esc(under(i))}</dd>` : ''}${i.memo ? `<dt>메모</dt><dd>${esc(i.memo)}</dd>` : ''}</dl>
+  sheet(`${hero(i)}<h3>${esc(title(i))}</h3><dl><dt>시각</dt><dd class="num">${T.dnum(i.date)}일 ${esc(i.time || '미정')}${i.end ? '부터 ' + esc(i.end) : ''}</dd>${under(i) ? `<dt>${title(i) === i.title ? '장소' : '할 일'}</dt><dd>${esc(under(i))}</dd>` : ''}${i.memo ? `<dt class="mt">메모</dt><dd class="mm">${esc(i.memo)}</dd>` : ''}</dl>
 <div class="btns ${i.v || i.phone ? (i.v && i.phone ? 'three' : '') : ''}">${i.v ? `<button class="btn" data-a="vgo" data-id="${i.v}">바우처</button>` : ''}${i.place ? `<a class="btn" ${out(P.dirUrl(i, S.trip))}>길찾기</a>` : ''}${i.phone ? `<a class="btn" ${telAttr(i.phone)}>전화</a>` : ''}${!L && !i.v && !i.phone ? `<button class="btn" data-a="swap" data-id="${id}">장소 ${i.place ? '바꾸기' : '정하기'}</button>` : ''}</div>
 ${L || i.fixed || T.mins(i.time) === null ? '' : `<p class="f">시각 옮기기</p><div class="chips g2">${[[-30, '30분 당기기'], [10, '10분 늦추기'], [30, '30분 늦추기'], [60, '1시간 늦추기']].map(([n, t]) => `<button data-a="late" data-id="${id}" data-n="${n}">${t}</button>`).join('')}</div>`}
 ${L ? '' : `<div class="btns" style="margin-top:18px">${i.v || i.phone ? `<button class="btn" data-a="swap" data-id="${id}">장소 바꾸기</button>` : ''}<button class="btn"${i.v || i.phone ? '' : ' style="grid-column:1/-1"'} data-a="edit" data-id="${id}">고치기</button></div><button class="btn r" data-a="del" data-id="${id}">일정 지우기</button>`}`);
@@ -154,7 +155,8 @@ export const acts = {
   // 번호를 누르면 지도에서 그곳만 크게. 목록을 보고 있었으면 지도를 펴고 그리로 올린다
   spot: (b, r) => { const n = +b.dataset.n; spot = n === spot ? 0 : n; mode = 'map'; r(); if (!matchMedia('(min-width:640px)').matches) $('.hd')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, past: (b, r) => { showPast = !showPast; r(); },
   daysend: () => send(P.dayText(S.trip.name, `${T.mnum(day)}월 ${T.dnum(day)}일 ${T.wday(day)}요일`, P.dayItems(S.items, day))),
-  item: b => detail(b.dataset.id), hgo, swap: b => swap(b.dataset.id), edit: b => edit(b.dataset.id), new: () => edit(), late: b => late(b.dataset.id, +b.dataset.n),
+  item: b => detail(b.dataset.id), hgo,
+  swap: b => swap(b.dataset.id), edit: b => edit(b.dataset.id), new: () => edit(), late: b => late(b.dataset.id, +b.dataset.n),
   kind: b => { b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('[name=type]', b.form || b.closest('form')).value = b.dataset.k; },
   doLate: (b, r) => { const p = P.shiftPlan(S.items, b.dataset.id, +b.dataset.n), m = b.dataset.one ? p.move.slice(0, 1) : p.move; commit(() => m.forEach(x => { const i = find(x.id); i.time = x.to; i.end = x.end; }), `일정 ${m.length}개를 옮겼습니다`, r); },
   swapTo: (b, r) => { const x = find(b.dataset.from); commit(() => Object.assign(find(b.dataset.id), { place: x.place, lat: x.lat, lng: x.lng, url: x.url || '', gid: x.gid || '', phone: x.phone || '', v: '' }), '장소를 바꿨습니다', r); },
