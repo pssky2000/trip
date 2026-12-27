@@ -3,7 +3,7 @@ import { S, change, members, uid, addPhoto, photo } from './store.js';
 import * as T from './time.js';
 import * as P from './plan.js';
 import * as R from './more.js';
-import { locked } from './data.js';
+import { locked, solo } from './data.js';
 import { meId, isMember } from './me.js';
 import { connected } from './sync.js';
 import { shrink, fakePhoto } from './doc.js';
@@ -64,7 +64,7 @@ const phoneTxt = p => p === '예시' ? '예시 번호' : p || '번호 없음', c
 export function tel(v) {
   const mine = S.vouchers.filter(x => x.kind === 'flight' && x.airline).map(x => x.airline), other = c => c.role === 'airline' && c.airline && mine.length && !mine.includes(c.airline); // 우리가 예약하지 않은 항공사
   const ed = !lock() && !isMember(), row = c => `<div class="ln ct"><${ed ? `button class="sp" data-a="cedit" data-id="${c.id}"` : 'span class="sp"'}><b>${esc(c.name)}</b><small>${esc([phoneTxt(c.phone), c.note].filter(Boolean).join(', '))}</small></${ed ? 'button' : 'span'}>${call(c.name, c.phone)}</div>`;
-  v.innerHTML = top('연락처') + `<h2 class="sec">함께 간 사람</h2>${members().map(m => `<div class="ln ct"><span class="sp"><b>${esc(m.name)}</b><small>${esc(phoneTxt(m.phone))}</small></span>${call(m.name, m.phone)}</div>`).join('')}` + GR.map(([t, ks]) => { const a = S.contacts.filter(c => (ks.includes(c.role) && !other(c)) || (t === '그 밖' && (other(c) || !ROLE.some(x => x[0] === c.role)))); return a.length ? `<h2 class="sec">${t}</h2>${a.map(row).join('')}` : ''; }).join('') + (ed ? `<button class="btn" style="margin-top:22px" data-a="cedit">${I('plus')}연락처 넣기</button>` : '');
+  v.innerHTML = top('연락처') + `${solo(S.trip) ? '' : '<h2 class="sec">함께 간 사람</h2>'}${(solo(S.trip) ? [] : members()).map(m => `<div class="ln ct"><span class="sp"><b>${esc(m.name)}</b><small>${esc(phoneTxt(m.phone))}</small></span>${call(m.name, m.phone)}</div>`).join('')}` + GR.map(([t, ks]) => { const a = S.contacts.filter(c => (ks.includes(c.role) && !other(c)) || (t === '그 밖' && (other(c) || !ROLE.some(x => x[0] === c.role)))); return a.length ? `<h2 class="sec">${t}</h2>${a.map(row).join('')}` : ''; }).join('') + (ed ? `<button class="btn" style="margin-top:22px" data-a="cedit">${I('plus')}연락처 넣기</button>` : '');
 }
 function cForm(id) { const c = S.contacts.find(x => x.id === id) || { role: 'etc' }; sheet(`<h3>연락처 ${id ? '고치기' : '넣기'}</h3><form data-f="contact" data-id="${id || ''}" autocomplete="off"><label class="f">이름<input name="name" value="${esc(c.name)}" required maxlength="40"></label><label class="f">전화번호<input name="phone" type="${c.phone === '예시' ? 'text' : 'tel'}" value="${esc(c.phone)}" required></label><label class="f">어떤 곳<select name="role">${ROLE.map(([k, t]) => `<option value="${k}"${k === c.role ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label class="f">메모<input name="note" value="${esc(c.note)}" maxlength="60"></label><button class="btn p" style="margin-top:18px">저장</button></form>${id ? `<button class="btn r" data-a="cdel" data-id="${id}">연락처 지우기</button>` : ''}`); }
 

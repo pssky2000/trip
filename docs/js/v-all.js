@@ -1,8 +1,9 @@
 // 전체: 찾기, 한 줄 계산기, 다섯 가지, 준비와 관리
 import { line as syncLine } from './v-sync.js';
-import { connected } from './sync.js';
+import { connected, api } from './sync.js';
+import { tables } from './table.js';
 import { S, G, change, members, uid, openTrip, readTrip, saveTrip, addPhoto, photo, pic, doc } from './store.js';
-import { PER_TRIP, status, locked, when } from './data.js';
+import { PER_TRIP, status, locked, when, solo } from './data.js';
 import * as T from './time.js';
 import * as M from './money.js';
 import * as R from './more.js';
@@ -38,10 +39,10 @@ async function fxFlow() {
 const VER = document.querySelector('meta[name=ver]')?.content || ''; // 배포한 것에만 있다
 export function render(v) {
   const s = st(), mem = isMember(), f = (h, k, t) => `<a href="#${h}">${mi(k)}${t}</a>`, l = (attr, k, t, u) => `<${attr.startsWith('href') ? 'a' : 'button'} class="ln kl" ${attr}><span class="kd">${mi(k)}</span><span class="sp"><b>${t}</b><small>${u}</small></span></${attr.startsWith('href') ? 'a' : 'button'}>`, sub = members().find(m => m.id === S.trip.sub);
-  const prep = s === 'next' ? l('href="#pack"', 'list', '준비물', mem ? '챙긴 것을 눌러 표시하기' : '회원에게 카톡으로 보내기') : '';
+  const prep = s === 'next' ? l('href="#pack"', 'list', '준비물', mem || solo(S.trip) ? '챙긴 것을 눌러 표시하기' : '회원에게 카톡으로 보내기') : '';
   v.innerHTML = `<div class="wide"><div class="c1">${bar()}<h1 class="dt1">전체</h1><a class="find" href="#find">${I('find')}<span>${mem ? '식당, 예약, 연락처 찾기' : '식당, 영수증, 예약 찾기'}</span></a>${calc()}<div class="five${golf() ? '' : ' four4'}">${golf() ? f('score', 'score', '스코어') : ''}${f('pics', 'pics', '사진')}${f('tel', 'tel', '연락처')}${f('talk', 'talk', '번역')}${f('ride', 'ride', '교통')}</div>
 ${s === 'past' && isChief() && !S.trip.priv ? `<section class="chk"><p class="ask1">예약번호와 확인서를 지울까요?</p><p>여행이 끝나 이제 쓸 일이 없습니다. 일정, 사진, 점수, 쓴 돈은 그대로 남습니다.</p><div class="btns"><button class="btn p" data-a="privask">지우기</button><button class="btn" data-a="privkeep">남겨 두기</button></div></section>` : ''}</div>
-<div class="c2"><h2 class="sec">${mem ? '더 보기' : '여행 준비와 관리'}</h2>${prep}${mem && S.trip.way === 'homes' ? l('href="#money/settle"', 'won', '정산 결과', '집끼리 주고받을 돈') : ''}${mem ? l('data-a="tpick"', 'old', '다른 여행 보기', '함께 갔던 여행의 일정과 사진') : l('href="#ppl"', 'ppl', '회원', sub ? `부관리자 ${esc(sub.name)}` : '회원 화면 보기, 부관리자') + l('href="#notes"', 'memo', '불편한 점 메모', S.notes.length ? `${S.notes.length}개 적어 둠` : '앱을 고칠 때 씁니다') + (isChief() ? l('data-a="tedit" data-id="' + S.trip.id + '"', 'set', '여행 설정', '나라, 날짜, 돈, 인원') + l('href="#trips"', 'old', '여행 목록', '새 여행, 지난 여행 다시 보기') + l('data-a="sync"', 'phone', '폰·컴퓨터 함께 쓰기', `<span id="syn">${syncLine()}</span>`) + l('data-a="saveall"', 'down', '여행 통째로 내려받기', '파일 하나에 모두 담기') : l('data-a="tpick"', 'old', '다른 여행 보기', '함께 갔던 여행의 일정과 사진'))}
+<div class="c2"><h2 class="sec">${mem ? '더 보기' : '여행 준비와 관리'}</h2>${prep}${mem && S.trip.way === 'homes' ? l('href="#money/settle"', 'won', '정산 결과', '집끼리 주고받을 돈') : ''}${mem ? l('data-a="tpick"', 'old', '다른 여행 보기', '함께 갔던 여행의 일정과 사진') : (solo(S.trip) ? '' : l('href="#ppl"', 'ppl', '회원', sub ? `부관리자 ${esc(sub.name)}` : '회원 화면 보기, 부관리자')) + l('href="#notes"', 'memo', '불편한 점 메모', S.notes.length ? `${S.notes.length}개 적어 둠` : '앱을 고칠 때 씁니다') + (isChief() ? l('data-a="tedit" data-id="' + S.trip.id + '"', 'set', '여행 설정', '나라, 날짜, 돈, 인원') + l('href="#trips"', 'old', '여행 목록', '새 여행, 지난 여행 다시 보기') + l('data-a="sync"', 'phone', '폰·컴퓨터 함께 쓰기', `<span id="syn">${syncLine()}</span>`) + l('data-a="tbl"', 'list', '정리표', '구글 시트에 표로 정리하기') + l('data-a="saveall"', 'down', '여행 통째로 내려받기', '파일 하나에 모두 담기') : l('data-a="tpick"', 'old', '다른 여행 보기', '함께 갔던 여행의 일정과 사진'))}
 ${isChief() && !connected() ? '<button class="more" style="margin-top:22px" data-a="reset">체험판 처음으로 되돌리기</button>' : ''}${VER ? `<p class="tip num">버전 ${esc(VER)}</p>` : ''}</div></div>`;
 }
 
@@ -105,6 +106,12 @@ export async function book() {
   return new Blob(out, { type: 'text/html' });
 }
 
+// 정리표: 드라이브의 여행 폴더에 만드는 구글 시트. 만든 것이 있으면 여는 단추가 먼저다
+function tblView(x, fresh) {
+  const d = x?.at && T.dayOf(x.at, 'Asia/Seoul'), has = x?.url && /^https:\/\/docs\.google\.com\//.test(x.url);
+  sheet(`<div id="tbl"><h3>${fresh ? '정리표를 만들었습니다' : '정리표'}</h3><p>일정, 지출, ${(S.trip.way || 'club') === 'club' ? '회비, 정산, ' : S.trip.way === 'homes' ? '정산, ' : ''}${S.scores.length ? '점수, ' : ''}회원을 구글 시트에 탭으로 나눠 담습니다. 드라이브의 이 여행 폴더에 있고, 총무님만 볼 수 있습니다.</p>${has ? `<p class="sub num">${T.mnum(d)}월 ${T.dnum(d)}일 ${T.clockOf(x.at, 'Asia/Seoul')}에 만든 표입니다.</p><a class="btn p" style="margin-top:16px" target="_blank" rel="noopener" href="${esc(x.url)}">구글 시트로 열기</a>${fresh ? '' : '<button class="btn" data-a="tblok">지금 내용으로 다시 만들기</button>'}` : '<button class="btn p" style="margin-top:16px" data-a="tblok">정리표 만들기</button>'}<p class="tip">앱에서 고친 것은 다시 만들어야 표에 들어갑니다. 시트의 표에서 고친 것은 앱에 들어가지 않고 다시 만들면 지워집니다. 따로 만든 탭은 그대로 남습니다.</p></div>`);
+}
+
 export const acts = {
   fxh: fxFlow, fxsw: (b, r) => { const o = fxOut().replace(/[^\d.,]/g, ''); fx.back = !fx.back; if (o) fx.v = o; r(1); }, fwide: (b, r) => { wide = !!b.dataset.v; r(1); },
   packsend: () => send(`${S.trip.name} 준비물\n${[...new Set(packs().map(x => x.cat))].map(c => `\n[${c}]\n${packs().filter(x => x.cat === c).map(x => '- ' + x.t).join('\n')}`).join('\n')}`), packout: (b, r) => { const a = packs(); store(['packs'], () => { S.packs = a.filter(x => x.id !== b.dataset.id); }, '뺐습니다', r); },
@@ -112,6 +119,15 @@ export const acts = {
   rolepick: b => { const k = b.dataset.k, c = chiefOf(S.trip), now = k === 'chief' ? c : S.trip.sub || ''; sheet(`<h3>${k === 'chief' ? '총무는 누구인가요?' : '부관리자는 누구로 할까요?'}</h3>` + [...(k === 'chief' ? [] : [['', '없음']]), ...members().filter(m => k === 'chief' || m.id !== c).map(m => [m.id, m.name])].map(([id, n]) => `<button class="li" data-a="${k}" data-id="${id}"${id === now ? ' aria-current="true"' : ''}><b class="sp">${esc(n)}</b>${id === now ? I('ok') : ''}</button>`).join('')); },
   subset: async (b, r) => { if (isChief() && await setTrip({ sub: b.dataset.id })) { closeSheet(); r(1); toast(b.dataset.id ? `${members().find(m => m.id === b.dataset.id).name} 님을 부관리자로 정했습니다` : '부관리자를 없앴습니다'); } }, chief: async (b, r) => { if (isChief() && await setTrip({ chief: b.dataset.id, ...(S.trip.sub === b.dataset.id ? { sub: '' } : {}) })) { closeSheet(); r(1); toast('총무를 바꿨습니다'); } },
   note: b => nform(b.dataset.id), notedel: (b, r) => store(['notes'], () => { S.notes = S.notes.filter(n => n.id !== b.dataset.id); }, '메모를 지웠습니다', r), notesend: () => send(`불편한 점 (${S.trip.name})\n` + S.notes.map((n, i) => `${i + 1}. ${n.scr ? `[${n.scr}] ` : ''}${n.text}`).join('\n')),
+  tbl: async () => {
+    if (!connected()) return void sheet('<h3>정리표</h3><p>일정, 지출, 정산을 구글 시트에 표로 정리합니다.</p><p class="tip">[전체] › [폰·컴퓨터 함께 쓰기]로 먼저 연결해야 만들 수 있습니다.</p>');
+    tblView(null); const id = S.trip.id; try { const x = await api({ a: 'book', t: id }, 30000); if ($('#tbl') && S.trip.id === id && !$('#tbl .spin')) tblView(x); } catch (e) { console.warn('정리표', e.message); }
+  },
+  tblok: async b => {
+    b.disabled = true; b.innerHTML = '<span class="spin"></span>만드는 중입니다'; const id = S.trip.id, t = T.now(), d = T.dayOf(t, 'Asia/Seoul');
+    try { const x = await api({ a: 'book', t: id, tabs: tables(S.trip, G.people, S, `${T.mnum(d)}월 ${T.dnum(d)}일 ${T.clockOf(t, 'Asia/Seoul')}`) }, 120000); if ($('#tbl') && S.trip.id === id) tblView(x, true); else toast('정리표를 만들었습니다. [전체] › [정리표]에서 열 수 있습니다.'); }
+    catch (e) { console.error(e); if (b.isConnected) { b.disabled = false; b.textContent = '다시 만들기'; } toast(e.code === 'none' ? '이 여행이 아직 서버에 올라가지 않았습니다. 잠시 뒤 다시 눌러 주세요.' : e.code === 'busy' ? '서버가 바쁩니다. 잠시 뒤 다시 눌러 주세요.' : '정리표를 만들지 못했습니다. 인터넷을 확인하고 다시 눌러 주세요.'); }
+  },
   saveall: () => sheet(`<h3>여행 통째로 내려받기</h3><p>일정, 바우처, 쓴 돈, 점수, 사진을 파일 하나에 담습니다. 컴퓨터나 폰에서 누르면 열립니다.</p><p class="warn">예약번호와 확인서도 들어 있으니 아무에게나 보내지 마세요.</p><button class="btn p" style="margin-top:14px" data-a="saveok">내려받기</button>`),
   saveok: async b => { b.disabled = true; b.textContent = '담는 중입니다'; try { const u = URL.createObjectURL(await book()); Object.assign(document.createElement('a'), { href: u, download: `${S.trip.name.replace(/[\\/:*?"<>|]/g, '')}_${S.trip.from}.html` }).click(); setTimeout(() => URL.revokeObjectURL(u), 6e4); closeSheet(); toast('내려받았습니다. 폰의 내려받은 파일에 있습니다.'); } catch (e) { console.error(e); toast('담지 못했습니다. 다시 눌러 주세요.'); b.disabled = false; b.textContent = '내려받기'; } },
   privkeep: async (b, r) => { if (await setTrip({ priv: 'kept' })) { r(1); toast('남겨 두었습니다'); } }, privask: () => sheet('<h3>정말 지울까요?</h3><p>예약번호, 확인서 파일, 예약처 메모를 지웁니다. <b>되돌릴 수 없습니다.</b></p><p class="tip">남겨 두고 싶으면 먼저 [여행 통째로 내려받기]를 하세요.</p><button class="btn r" style="margin-top:12px" data-a="privok">예약번호와 확인서 지우기</button>'),

@@ -9,6 +9,8 @@ export function status(tr, t) { return dayOf(t, tr.homeTz) > tr.to ? 'past' : da
 // 이름 옆에 붙이는 말: 여행 중 / 며칠 뒤 / 지난 여행
 export function when(tr, t) { const k = status(tr, t), n = Math.round((Date.parse(tr.from) - Date.parse(dayOf(t, tr.homeTz))) / 864e5); return k === 'now' ? '여행 중' : k === 'past' ? '지난 여행' : n === 1 ? '내일 출발' : `${n}일 뒤`; }
 // 지난 여행은 보기만. 총무가 잠금을 풀면(open) 고칠 수 있다
+// 혼자 가는 여행: '우리 집 돈으로'이면서 사람이 하나
+export const solo = tr => tr.way === 'home' && tr.members.length === 1;
 export const locked = (tr, t) => status(tr, t) === 'past' && !tr.open;
 // 앱을 열 때 보여 줄 여행: 지금 여행 → 마지막에 보던(지나지 않은) 여행 → 가장 가까운 여행 → 가장 최근 지난 여행
 export function pickTrip(trips, cur, t) {
