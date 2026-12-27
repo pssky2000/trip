@@ -9,7 +9,7 @@ const local = ['localhost', '127.0.0.1'].includes(location.hostname), srv = new 
 const BASE = local && !srv ? 'https://pssky2000.github.io/trip/' : location.origin + location.pathname + (local ? location.search : '');
 const md = t => { const d = T.dayOf(t, 'Asia/Seoul'); return `${T.mnum(d)}월 ${T.dnum(d)}일`; }, who = id => members().find(m => m.id === id);
 export const stateOf = id => { const x = list[id]; return !Y.connected() || !at ? '' : x?.on ? '폰 연결됨' : x?.sent ? '링크 만듦, 아직 안 엶' : '아직 초대 안 함'; };
-const paint = () => document.querySelectorAll('[data-dev]').forEach(e => { const s = stateOf(e.dataset.dev); e.textContent = s && e.dataset.pre ? ', ' + s : s; });
+const paint = () => document.querySelectorAll('[data-dev]').forEach(e => { e.textContent = stateOf(e.dataset.dev); });
 export async function look() { if (!Y.connected()) return; try { list = (await Y.api({ a: 'devs' }, 20000)).list; at = Date.now(); paint(); } catch (e) { console.warn('연결된 폰', e.message); } }
 function open(id) {
   const m = who(id), x = list[id] || {};
