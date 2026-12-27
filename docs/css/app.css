@@ -159,3 +159,11 @@ dialog.phv{color:#fff;flex-direction:column;padding:calc(6px + env(safe-area-ins
 .hd{scroll-margin-top:100px}.pill{display:flex;align-items:center;gap:12px;margin-top:10px;padding-left:16px}.pill b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}.pill button{flex:none;min-height:48px;padding:0 16px;border-radius:14px;background:var(--soft);color:var(--key);font-weight:650;white-space:nowrap}
 /* 일정 목록 아래: 일정이 아니라 할 일인 단추 */
 .todo2{margin-top:14px;border-radius:16px;background:var(--soft);padding:4px 0}.todo2 button{display:flex;align-items:center;gap:14px;width:100%;min-height:68px;padding:8px 16px;text-align:left}.todo2 button+button{border-top:1px solid #fff}.todo2 .mi{width:30px;height:30px;flex:none}.todo2 b{display:block;font-weight:650;color:var(--key)}.todo2 small{display:block;font-size:15px;color:var(--sub)}.todo2 .i{flex:none;color:var(--key)}
+
+/* 회원이 링크로 들어올 때 */
+.inp{max-width:440px;margin:0 auto;padding:18vh 4px 40px}
+.inp img{width:64px;height:64px;margin-bottom:14px}
+.inp h1{line-height:1.35}
+.inp p{margin-top:12px}
+.inp .btn{margin-top:24px}
+.warn.one{display:block;margin-top:14px;padding:14px 16px;font-weight:400}.warn.one b{display:block;font-size:17px;font-weight:700}

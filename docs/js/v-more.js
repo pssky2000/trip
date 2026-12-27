@@ -5,6 +5,7 @@ import * as P from './plan.js';
 import * as R from './more.js';
 import { locked } from './data.js';
 import { meId, isMember } from './me.js';
+import { connected } from './sync.js';
 import { shrink, fakePhoto } from './doc.js';
 import { THAI, LANG } from './phrases.js';
 import { I, $, esc, sheet, closeSheet, toast, telAttr, out, full } from './ui.js';
@@ -37,7 +38,7 @@ export async function fill(root) { for (const el of root.querySelectorAll('img[d
 const sorted = () => S.pics.filter(p => !p.card).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
 export function pics(v) {
   const a = sorted(), ds = [...new Set(a.map(p => p.date))];
-  v.innerHTML = top('사진') + (lock() ? '' : `<label class="btn p" style="margin-top:14px">${I('plus')}사진 올리기<input type="file" accept="image/*" multiple class="hid" data-c="phfile"></label><p class="tip">찍은 날에 맞춰 들어갑니다. 이 폰에만 저장됩니다.</p>`)
+  v.innerHTML = top('사진') + (lock() ? '' : `<label class="btn p" style="margin-top:14px">${I('plus')}사진 올리기<input type="file" accept="image/*" multiple class="hid" data-c="phfile"></label><p class="tip">찍은 날에 맞춰 들어갑니다. ${connected() ? '함께 가는 사람이 모두 볼 수 있습니다.' : '이 폰에만 저장됩니다.'}</p>`)
     + (ds.map(d => { const l = a.filter(p => p.date === d); return `<h2 class="sec">${day(d)} <span class="cnt">${l.length}장</span></h2><div class="grid">${l.map(thumb).join('')}</div>`; }).join('') || '<p class="blank">아직 사진이 없습니다.</p>');
   fill(v);
 }

@@ -111,8 +111,7 @@ function settle() {
 }
 const askRate = () => sheet(`<h3>환율</h3><p>${esc(josa(U(), '을', '를'))} 원으로 바꿀 때 씁니다.</p><form data-f="rate"><label class="f">1${esc(U())}에<span class="amtin"><input name="rate" inputmode="decimal" value="${S.trip.rate || ''}" placeholder="0" required><span>원</span></span></label><button class="btn p" style="margin-top:16px">저장</button></form>`);
 function tableHomes(v, s) {
-  const h = M.settleHomes(S.trip, s), nm = no => esc(homeName(h.rows.find(r => r.no === no)));
-  const mem = isMember();
+  const mem = isMember(), res = mem && S.trip.res; if (res) s = res; const h = res || M.settleHomes(S.trip, s), nm = no => esc(homeName(h.rows.find(r => r.no === no)));
   v.innerHTML = `<a class="back" href="${mem ? '#all' : '#money'}">${I('l')}${mem ? '전체' : '경비'}</a><h1>${mem ? '정산 결과' : '집끼리 정산'}</h1>` + (s.noRate ? (mem ? '<p class="blank">총무가 아직 정산하는 중입니다.</p>' : '<p class="blank">환율을 먼저 적어 주세요.</p><button class="btn p" data-a="rate">환율 적기</button>') : `<section class="chk">${h.pays.map(p => `<div class="give"><span class="sp"><b>${nm(p.from)}</b>에서 <b>${nm(p.to)}</b>로</span><b class="num">${W(p.krw)}</b></div>`).join('') || '<p>주고받을 돈이 없습니다.</p>'}</section>${h.rows.map(r => `<section class="per"><div class="row"><h2 class="sp">${nm(r.no)}</h2>${r.get ? `<span class="sub">${r.get < 0 ? '더 낼 돈' : '받을 돈'}</span><b class="num${r.get < 0 ? ' neg' : ''}">${W(Math.abs(r.get))}</b>` : '<span class="sub">없음</span>'}</div><p class="sub sm">${r.ids.map(id => esc(nameOf(id)) + ({ 0.5: ' 절반', 0: ' 안 냄' }[S.trip.members.find(m => m.id === id).w] || '')).join(', ')}</p>${mem ? '' : `<dl><dt>낸 돈</dt><dd class="num">${W(r.paid)}</dd><dt>이 집 몫</dt><dd class="num">${W(r.share)}</dd></dl>`}</section>`).join('')}${mem ? '' : '<button class="btn" style="margin-top:22px" data-a="sendSettle">카톡으로 보내기</button>'}`);
 }
 function table(v) {

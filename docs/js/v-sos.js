@@ -1,6 +1,6 @@
 // 급할 때: 어디에 먼저 연락할지
 import { S, save, members } from './store.js';
-import { isMember } from './me.js';
+import { isMember, meId } from './me.js';
 import * as T from './time.js';
 import * as P from './plan.js';
 import { I, esc, sheet, closeSheet, toast, telAttr, out } from './ui.js';
@@ -29,12 +29,13 @@ function ourAir() {
 }
 function home(v) {
   const tr = S.trip, td = T.dayOf(T.now(), tr.tz), f = flight(), it = f && S.items.filter(i => i.v === f.id && !i.home)[0], who4 = members();
+  if (!who && isMember()) who = meId();
   if (!when || when < td) when = S.trip.left[who] || td;
   const top = back('#sos', '급할 때') + '<h1>먼저 돌아가야 해요</h1><p class="f">누가 돌아가나요?</p><div class="chips">' + who4.map(m => `<button data-a="who" data-m="${m.id}" aria-pressed="${m.id === who}">${esc(m.name)}</button>`).join('') + '</div><p class="f">언제 떠나나요?</p><div class="chips">' + [['오늘', td], ['내일', T.addDay(td, 1)], ['모레', T.addDay(td, 2)]].filter(x => !it || x[1] === td || x[1] < it.date).map(x => `<button data-a="when" data-d="${x[1]}" aria-pressed="${x[1] === when}">${x[0]} ${T.dnum(x[1])}일</button>`).join('') + '</div>';
-  const m = who4.find(x => x.id === who);
+  const m = who4.find(x => x.id === who), other = isMember() && who !== meId();
   if (!m) { v.innerHTML = top + '<p class="blank">이름을 고르면 연락할 순서가 나옵니다.</p>'; return; }
   const r = rec(), air = ourAir(), etc = f ? by('airline', c => c.airline !== f.airline) : [], left = tr.left[who];
-  v.innerHTML = top + `<div class="idc"><span class="sub sm">전화할 때 불러 줄 것</span><b>${esc(m.en || m.name)}</b><span class="num">예약번호 ${esc(m.ticket || '아직 없음')}<br>${esc(f ? f.title : '항공권을 아직 넣지 않았습니다')}${it ? `, ${T.dnum(it.date)}일 ${it.time} ${esc(tr.airportName)} 출발` : ''}</span></div>`
+  v.innerHTML = top + `<div class="idc"><span class="sub sm">전화할 때 불러 줄 것</span><b>${esc(other ? m.name : m.en || m.name)}</b><span class="num">${other ? '예약번호는 본인이나 총무 폰에서 보입니다' : `예약번호 ${esc(m.ticket || '아직 없음')}`}<br>${esc(f ? f.title : '항공권을 아직 넣지 않았습니다')}${it ? `, ${T.dnum(it.date)}일 ${it.time} ${esc(tr.airportName)} 출발` : ''}</span></div>`
     + step(1, esc(!f ? '항공권을 산 곳' : f.boughtFrom === 'agency' ? '항공권을 산 여행사' : f.airline), tels(air) + `<ul class="ask"><li>${T.dnum(when)}일로 앞당길 자리가 있나요?</li><li>더 낼 돈은 얼마인가요?</li><li>안 타면 얼마를 돌려받나요?</li></ul>`, 'air', r)
     + step(2, '자리가 없으면 다른 항공편', (tr.airport ? `<p class="sub">${esc(tr.airportName)}에서 ${esc(tr.homeName)}, ${T.mnum(when)}월 ${T.dnum(when)}일, 1명 편도로 찾습니다. 새 표를 산 뒤 원래 표는 출발 전에 취소하세요.</p>` : '<p class="sub">구글 항공권 검색에서 출발 공항과 날짜를 골라 주세요. 새 표를 산 뒤 원래 표는 출발 전에 취소하세요.</p>') + `<a class="btn p" style="margin-top:10px" ${out(tr.airport ? P.flightUrl(tr.airport, tr.homeAirport, when) : 'https://www.google.com/travel/flights?hl=ko&curr=KRW')}>귀국편 찾기</a>` + etc.map(tel).join(''), 'other', r)
     + step(3, '공항 가는 차', '<p class="sub">비행기 출발 3시간 전에 도착하면 안전합니다.</p>' + tels(by('car')), 'car', r)

@@ -15,7 +15,9 @@ let holds = 0; const held = () => holds > 0 && !document.hidden;
 export function hold() { holds++; let on = true; const t = setTimeout(() => free(), 40000), free = () => { if (!on) return; on = false; clearTimeout(t); if (!--holds) soon(200); }; return free; }
 const set = o => { Object.assign(info, o); tell(false); };
 
-export async function init() { cfg = await get('cfg') || null; if (cfg) { base = await get('base') || {}; info.state = 'ok'; info.at = cfg.at || 0; } }
+// 회원 폰이면 그 사람 번호. 끊긴 회원 폰이면 lost
+export const who = () => cfg?.who || ''; export let lost = false;
+export async function init() { cfg = await get('cfg') || null; lost = !cfg && !!await get('lost'); if (cfg) { base = await get('base') || {}; info.state = 'ok'; info.at = cfg.at || 0; } }
 export function start(fn) {
   tell = fn; DB.hooks.wrote = () => cfg && soon(1500); DB.hooks.fetch = k => cfg ? down(k) : undefined;
   addEventListener('online', () => soon(0)); document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(0); else if (timer) { clearTimeout(timer); timer = 0; now(); } });
@@ -31,6 +33,7 @@ async function go() {
   try {
     await records(); const left = await files(); wait = 0; cfg.at = Date.now(); await put({ cfg }); set({ state: left ? 'busy' : 'ok', left, at: cfg.at }); if (!left && cfg.tidy !== 0) later();
   } catch (e) {
+    if (e.code === 'auth' && cfg.who) { cfg = null; base = {}; await put({ cfg: null, base: null, lost: 1 }); await DB.replaceAll({ trips: [], people: [], data: {}, cur: '' }); return location.reload(); }
     if (e.code === 'auth') { cfg = null; await put({ cfg: null, base: null }); base = {}; return set({ state: 'cut' }); }
     console.warn('맞추기', e.message); set({ state: e.code ? 'busyserver' : 'offline' }); wait = Math.min(300000, (wait || 5000) * 2); soon(wait);
   }
@@ -39,6 +42,7 @@ async function go() {
 let tt = 0, tn = 0; const later = () => { if (tt || tn > 5) return; tt = setTimeout(async () => { const c = cfg, mark = c?.tidy; try { for (let n = 0; c && c === cfg && n < 30; n++) { if (held()) break; const r = await call({ a: 'tidy', token: c.token }, 60000); if (r.left) continue; if (c.tidy === mark && !r.bad) { c.tidy = 0; await put({ cfg: c }); } else tn++; break; } } catch (e) { tn++; console.warn('폴더 나누기', e.message); } finally { tt = 0; } }, 30000); };
 const dirty = () => { cfg.tidy = Date.now(); tn = 0; };
 async function records() {
+  if (cfg.who) return part();
   for (let n = 0; n < 60; n++) {
     const all = C.diff(base, C.toRecs(...(await DB.snapshot()).recs)), fit = all.filter(p => p.del || p.j.length <= 45000), push = []; let size = 0; info.big = all.length - fit.length;
     for (const p of fit) { size += (p.j?.length || 0) + 80; if (push.length && (size > 1.5e6 || push.length >= 400)) break; push.push(p); }
@@ -48,9 +52,18 @@ async function records() {
     if (!r.more && fit.length <= push.length && r.done.length === push.length) return;
   }
 }
+// 회원 폰: 서버가 볼 것 전부를 보내 준다(달라졌을 때만). 거기에 없는 것은 지우고, 서버가 안 받는 것은 서버 것으로 되돌린다
+async function part() {
+  for (let n = 0; n < 20; n++) {
+    const all = C.diff(base, C.toRecs(...(await DB.snapshot()).recs)), push = all.slice(0, 300); if (push.length) dirty();
+    set({ left: all.length }); const r = await call({ a: 'sync', token: cfg.token, since: cfg.since || 0, h: cfg.h || '', push }), { nb, rows, gone } = C.partial(base, push, r);
+    const changed = rows.length ? await DB.merge(rows, nb) : false; base = nb; cfg.since = r.rev; if (r.h) cfg.h = r.h; await put({ base, cfg }); if (gone.length) await DB.dropBlobs(gone); if (changed || gone.length || r.rows) tell(true);
+    if (all.length <= push.length && r.done.length + r.no.length === push.length) return;
+  }
+}
 const b64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(r.error); r.readAsDataURL(b); });
 async function files() {
-  const s = await DB.snapshot(), use = C.filesOf(s.recs[2]), up = s.blobs.filter(k => use.has(k) && !base['file/' + k]?.j), gone = Object.keys(base).filter(k => C.isFile(k) && base[k].j && !use.has(k.slice(5)));
+  const s = await DB.snapshot(), use = C.filesOf(s.recs[2]), up = s.blobs.filter(k => use.has(k) && !base['file/' + k]?.j), gone = cfg.who ? [] : Object.keys(base).filter(k => C.isFile(k) && base[k].j && !use.has(k.slice(5)));
   let left = up.length; if (left) set({ left });
   // 작은 것부터 두 개씩
   up.sort((a, b) => /\/thumb\//.test(b) - /\/thumb\//.test(a)); const next = async () => { for (let k; !held() && (k = up.shift());) { const f = await DB.blob(k); if (f) { const r = await call({ a: 'put', token: cfg.token, k, type: f.type || 'image/jpeg', b64: await b64(f) }, 180000); base['file/' + k] = { rev: r.rev, j: r.j }; dirty(); await put({ base, cfg }); } set({ left: --left }); } };
@@ -68,6 +81,12 @@ let ticket = null;
 export async function join(code) {
   const r = await call({ a: 'join', code, name: /Android/.test(navigator.userAgent) ? '안드로이드 폰' : /iPhone|iPad/.test(navigator.userAgent) ? '아이폰' : '컴퓨터' }); ticket = { token: r.token, since: 0 };
   if (r.rev) return 'has'; cfg = ticket; base = {}; await put({ cfg, base }); soon(0); return 'new';
+}
+// 회원: 받은 링크로 들어온다. 이 폰에 있던 것(체험판)은 지우고 서버 것을 받는다
+export const peek = code => call({ a: 'peek', code }, 30000);
+export async function accept(code, token) {
+  const r = await call({ a: 'accept', code, key: token, name: /Android/.test(navigator.userAgent) ? '안드로이드 폰' : /iPhone|iPad/.test(navigator.userAgent) ? '아이폰' : '컴퓨터' });
+  await DB.replaceAll({ trips: [], people: [], data: {}, cur: '' }); cfg = { token, since: 0, who: r.who }; base = {}; await put({ cfg, base, lost: null }); try { await part(); } catch (e) { console.warn('처음 받기', e.message); }
 }
 export async function take() {
   const nb = {}, got = { trips: [], people: [], data: {} }; let since = 0;

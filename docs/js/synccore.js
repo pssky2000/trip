@@ -26,6 +26,13 @@ export function filesOf(data) {
   const s = new Set(); for (const t in data) { const d = data[t], a = k => d[k] || []; a('rcps').forEach(r => s.add(`${t}/pic/${r.id}`)); a('spends').forEach(e => e.rcp && s.add(`${t}/pic/${e.rcp}`));
     [...a('pics'), ...a('notes')].forEach(p => { s.add(`${t}/photo/${p.id}`); s.add(`${t}/thumb/${p.id}`); }); a('vouchers').forEach(v => (v.files || []).forEach(f => { for (let i = 0; i < (f.pages || 0); i++) s.add(`${t}/doc/${f.id}/${i}`); })); } return s;
 }
+// 회원 폰이 받은 답을 정리한다. 안 받아 준 것(no)은 밑본을 내 것과 같게 두어 서버 것이 이기게 한다
+export function partial(base, push, r) {
+  const nb = { ...base }, mine = k => push.find(p => p.k === k)?.j || ''; r.done.forEach(d => { nb[d.k] = { rev: d.rev, j: mine(d.k) }; }); r.no.forEach(k => { nb[k] = { rev: nb[k]?.rev || 0, j: mine(k) }; });
+  if (!r.rows) return { nb, rows: [], gone: [] };
+  const rows = r.rows.map(x => ({ ...x, j: isFile(x.k) ? x.j : canon(JSON.parse(x.j)) })), has = new Set(rows.map(x => x.k)), no = new Set(r.no), out = Object.keys(nb).filter(k => (nb[k].j || no.has(k)) && !has.has(k)).map(k => ({ k, rev: nb[k].rev, j: '', del: 1 }));
+  return { nb, rows: [...rows, ...out], gone: out.filter(x => isFile(x.k)).map(x => x.k.slice(5)) };
+}
 export const tableOf = k => { const a = k.split('/'); return a[0] === 'trips' || a[0] === 'people' ? [a[0], '', a.slice(1).join('/')] : [a[0], a[1], a.slice(2).join('/')]; };
 // 서버에서 온 줄들을 넣는다. get(t, 칸)으로 지금 것을 받아 바뀐 표만 [t, 칸, 새 값]으로 돌려준다. base도 고친다
 export function apply(rows, base, get) {

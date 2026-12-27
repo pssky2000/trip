@@ -15,7 +15,7 @@ const md = d => `${T.mnum(d)}월 ${T.dnum(d)}일`, pic0 = k => `<img class="vi" 
 export { pic0 as pic }; const pic = pic0;
 const spanTxt = v => { const s = V.span(v, S.items); return !s ? '' : s[0] === s[1] ? `${md(s[0])} ${T.wday(s[0])}` : `${md(s[0])}부터 ${T.mnum(s[0]) === T.mnum(s[1]) ? '' : T.mnum(s[1]) + '월 '}${T.dnum(s[1])}일${v.kind === 'hotel' ? `, ${Math.round((Date.parse(s[1]) - Date.parse(s[0])) / 864e5)}박` : ''}`; };
 // 회원에게는 함께 쓰는 확인서와 자기 것만, 낸 돈은 감춘다. 항공권 번호도 자기 것
-const filesOf = v => (v.files || []).filter(f => !isMember() || !f.who || f.who === meId()), noOf = v => isMember() && v.kind === 'flight' ? members().find(m => m.id === meId())?.ticket || v.no : v.no;
+const filesOf = v => (v.files || []).filter(f => !isMember() || !f.who || f.who === meId()), noOf = v => isMember() && v.kind === 'flight' ? members().find(m => m.id === meId())?.ticket || (members().some(m => m.ticket && m.ticket === v.no) ? '' : v.no) : v.no;
 const no = v => filesOf(v).length ? '' : '<em class="nof">확인서 없음</em>';
 const line = (v, sub, right = '', past) => `<button class="ln${past ? ' past' : ''}" data-a="${filesOf(v).length ? 'vdoc' : 'voucher'}" data-id="${v.id}">${pic(v.kind)}<span class="sp"><b>${esc(v.title)}</b><small>${esc(sub)}</small>${no(v)}</span>${right ? `<span class="tm num" style="width:auto">${esc(right)}</span>` : ''}</button>`;
 const spot = v => V.linked(v, S.items).find(i => i.place && !(v.kind === 'car')) || (['hotel', 'golf'].includes(v.kind) ? { place: v.title } : null);

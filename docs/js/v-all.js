@@ -7,6 +7,7 @@ import * as T from './time.js';
 import * as M from './money.js';
 import * as R from './more.js';
 import { bar } from './v-trips.js';
+import { look as lookDevs } from './v-invite.js';
 import { chiefOf, isChief, isMember, canSee, setAs, viewing, meId } from './me.js';
 import { fakeDoc, fakePhoto, shrink } from './doc.js';
 import { top, fill } from './v-more.js';
@@ -70,8 +71,9 @@ export function pack(v) {
 const nameBy = id => members().find(m => m.id === id)?.name || '';
 export function ppl(v) {
   const c = chiefOf(S.trip), ms = members(), ch = isChief();
-  v.innerHTML = top('회원') + `<h2 class="sec">함께 가는 사람 ${ms.length}명</h2>${ms.map(m => `<div class="ln ct"><span class="sp"><b>${esc(m.name)}</b><small>${m.id === c ? '총무' : m.id === S.trip.sub ? '부관리자' : ''}${S.trip.left[m.id] ? `${m.id === c || m.id === S.trip.sub ? ', ' : ''}${T.dnum(S.trip.left[m.id])}일 귀국` : ''}</small></span>${ch && m.id !== c ? `<button class="mini" data-a="invite" data-id="${m.id}">초대</button><button class="mini" data-a="asin" data-id="${m.id}">화면 보기</button>` : ''}</div>`).join('')}<p class="tip" style="padding-left:16px">[화면 보기]는 그 회원이 볼 화면입니다.</p>`
+  v.innerHTML = top('회원') + `<h2 class="sec">함께 가는 사람 ${ms.length}명</h2>${ms.map(m => `<div class="ln ct"><span class="sp"><b>${esc(m.name)}</b><small>${m.id === c ? '총무' : m.id === S.trip.sub ? '부관리자' : ''}${S.trip.left[m.id] ? `${m.id === c || m.id === S.trip.sub ? ', ' : ''}${T.dnum(S.trip.left[m.id])}일 귀국` : ''}${ch && m.id !== c ? `<span data-dev="${m.id}"${m.id === S.trip.sub || S.trip.left[m.id] ? ' data-pre="1"' : ''}></span>` : ''}</small></span>${ch && m.id !== c ? `<button class="mini" data-a="invite" data-id="${m.id}">초대</button><button class="mini" data-a="asin" data-id="${m.id}">화면 보기</button>` : ''}</div>`).join('')}${ch ? '<p class="tip" style="padding-left:16px">초대 링크는 회원마다 다릅니다. <b>단톡방 말고 1:1 카톡으로</b> 보내 주세요.<br>[화면 보기]는 그 회원이 볼 화면입니다.</p>' : ''}`
     + (ch ? `<h2 class="sec">맡은 사람 <span class="cnt">총무에게만 보임</span></h2>${[['chief', '총무', nameBy(c), '여행 설정과 지우기까지 모두'], ['subset', '부관리자', nameBy(S.trip.sub) || '없음', '총무가 바로 못 할 때 대신 적고 고침']].map(([a, t, n, u]) => `<div class="ln ct"><span class="sp"><b>${t}: ${esc(n)}</b><small>${u}</small></span><button class="mini" data-a="rolepick" data-k="${a}">${n === '없음' ? '정하기' : '바꾸기'}</button></div>`).join('')}` : '');
+  if (ch) lookDevs();
 }
 // 회원 화면을 보는 동안 맨 위에 늘 보이는 줄
 export const asBar = () => { const m = viewing() && members().find(x => x.id === viewing()); return m ? `<span class="sp"><b>${esc(m.name)}</b> ${isMember() ? '회원' : '부관리자'} 화면</span><button data-a="asout">총무로 돌아가기</button>` : ''; };
@@ -106,7 +108,6 @@ export async function book() {
 export const acts = {
   fxh: fxFlow, fxsw: (b, r) => { const o = fxOut().replace(/[^\d.,]/g, ''); fx.back = !fx.back; if (o) fx.v = o; r(1); }, fwide: (b, r) => { wide = !!b.dataset.v; r(1); },
   packsend: () => send(`${S.trip.name} 준비물\n${[...new Set(packs().map(x => x.cat))].map(c => `\n[${c}]\n${packs().filter(x => x.cat === c).map(x => '- ' + x.t).join('\n')}`).join('\n')}`), packout: (b, r) => { const a = packs(); store(['packs'], () => { S.packs = a.filter(x => x.id !== b.dataset.id); }, '뺐습니다', r); },
-  invite: b => { const m = members().find(x => x.id === b.dataset.id); sheet(`<h3>${esc(m.name)} 초대</h3><p>회원마다 자기 링크를 카톡으로 보냅니다. 번호나 비밀번호 없이 누르면 바로 들어오고, 처음 누른 폰에서만 열립니다.</p><p class="tip">링크는 서버를 연결할 때 만들어집니다. 체험판에서는 [화면 보기]로 미리 볼 수 있습니다.</p><button class="btn p" style="margin-top:14px" data-a="asin" data-id="${m.id}">${esc(m.name)} 화면 보기</button>`); },
   asin: async b => { setAs(b.dataset.id); await openTrip(S.trip.id); go('#plan'); toast(isMember() ? '회원이 보는 화면입니다' : '부관리자가 보는 화면입니다'); }, asout: async () => { setAs(''); await openTrip(S.trip.id); if (location.hash === '#ppl') dispatchEvent(new Event('hashchange')); else go('#ppl'); },
   rolepick: b => { const k = b.dataset.k, c = chiefOf(S.trip), now = k === 'chief' ? c : S.trip.sub || ''; sheet(`<h3>${k === 'chief' ? '총무는 누구인가요?' : '부관리자는 누구로 할까요?'}</h3>` + [...(k === 'chief' ? [] : [['', '없음']]), ...members().filter(m => k === 'chief' || m.id !== c).map(m => [m.id, m.name])].map(([id, n]) => `<button class="li" data-a="${k}" data-id="${id}"${id === now ? ' aria-current="true"' : ''}><b class="sp">${esc(n)}</b>${id === now ? I('ok') : ''}</button>`).join('')); },
   subset: async (b, r) => { if (isChief() && await setTrip({ sub: b.dataset.id })) { closeSheet(); r(1); toast(b.dataset.id ? `${members().find(m => m.id === b.dataset.id).name} 님을 부관리자로 정했습니다` : '부관리자를 없앴습니다'); } }, chief: async (b, r) => { if (isChief() && await setTrip({ chief: b.dataset.id, ...(S.trip.sub === b.dataset.id ? { sub: '' } : {}) })) { closeSheet(); r(1); toast('총무를 바꿨습니다'); } },

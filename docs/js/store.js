@@ -117,6 +117,7 @@ export async function fillNew(id, d) { const ks = Object.keys(d), r = await read
 // ── 서버와 맞추기에 쓰는 것 ──
 export async function blob(k) { return (await read([k]))[k]; }
 export async function putBlob(k, b) { await tx('readwrite', s => s.put(b, k), true); }
+export async function dropBlobs(ks) { await tx('readwrite', s => ks.forEach(k => s.delete(k)), true); }
 const isTable = k => { const a = k.split('/'); return a.length === 2 && PER_TRIP.includes(a[1]); }, isBlob = k => /^[^/]+\/(pic|photo|thumb|doc)\//.test(k);
 export async function snapshot() {
   const keys = (await tx('readonly', s => s.getAllKeys())).result, tb = keys.filter(isTable), r = await read(['trips', 'people', ...tb]), data = {};

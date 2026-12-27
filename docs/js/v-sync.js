@@ -19,6 +19,6 @@ export const forms = { syjoin: async (f, r) => { const b = $('button', f); b.dis
 // 서버에서 바뀐 것이 오면 화면을 새로 그린다. 창이 열려 있거나 적는 중이면 끝날 때까지 기다린다
 let stale = false;
 export function begin(route, draw) {
-  const try_ = async () => { if (!stale || sheetOpen() || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || ['trip', 'cam'].includes(route())) return; stale = false; if (!G.trips.some(t => t.id === S.trip.id)) { await openTrip(pickTrip(G.trips, '', T.now()).id); toast('다른 폰에서 지운 여행이라 다른 여행을 엽니다'); } draw(true); };
+  const try_ = async () => { if (!stale || sheetOpen() || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || ['trip', 'cam'].includes(route())) return; stale = false; if (!G.trips.length) S.trip = null; else if (!G.trips.some(t => t.id === S.trip?.id)) { const had = S.trip; await openTrip(pickTrip(G.trips, '', T.now()).id); if (had) toast('볼 수 없게 된 여행이라 다른 여행을 엽니다'); } draw(true); };
   Y.start(changed => { if (changed) { stale = true; try_(); } const a = $('#syn'), b = $('#syl b'); if (a) a.textContent = line(); if (b) b.textContent = line(); }); setInterval(try_, 1500);
 }
