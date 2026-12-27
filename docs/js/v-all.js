@@ -14,6 +14,7 @@ import { chiefOf, isChief, isMember, canSee, setAs, viewing, meId } from './me.j
 import { fakeDoc, fakePhoto, shrink } from './doc.js';
 import { top, fill } from './v-more.js';
 import { history as fxHistory, shape } from './fxhist.js';
+import { sellR, sellReady } from './v-money.js';
 import { I, mi, $, esc, sheet, closeSheet, toast, send, go, telAttr } from './ui.js';
 const st = () => status(S.trip, T.now()), lock = () => locked(S.trip, T.now()), day = d => `${T.mnum(d)}월 ${T.dnum(d)}일`, golf = () => R.isGolf(S.trip, S.items, S.scores);
 const store = async (keys, fn, msg, r) => { try { await change(keys, fn); } catch (e) { console.error(e); toast('저장하지 못했습니다. 폰의 저장 공간을 확인해 주세요.'); return; } closeSheet(); r(1); toast(msg, ['되돌리기', 'undo']); };
@@ -21,19 +22,19 @@ const setTrip = async o => { try { await saveTrip({ ...S.trip, ...o }, G.people)
 
 // ── 한 줄 계산기 ──
 let fx = { t: '', v: '', back: false }; const BASE = { JPY: 10000, VND: 100000, PHP: 1000, THB: 1000, TWD: 1000, CNY: 100, MYR: 100, SGD: 100, USD: 100 };
-function fxOut() { const r = M.rateOf(S.trip, S.moves), n = M.num(fx.v); return n === null || !r ? '' : fx.back ? `${(n / r).toLocaleString('ko-KR', { maximumFractionDigits: n / r < 100 ? 2 : 0 })}${M.unit(S.trip.cur)}` : `${Math.round(n * r).toLocaleString('ko-KR')}원`; }
+function fxOut() { const r = M.rateOf(S.trip, S.moves), n = M.num(fx.v); return n === null || !r ? '' : fx.back ? `${(n / r).toLocaleString('ko-KR', { maximumFractionDigits: n / r < 100 ? 2 : 0 })}${M.unit(S.trip.cur)}` : `${Math.round(n * r).toLocaleString('ko-KR')}\u00a0원`; }
 function calc() {
   const c = S.trip.cur, r = M.rateOf(S.trip, S.moves), u = M.unit(c); if (c === 'KRW') return ''; if (!r) return isMember() || lock() ? '' : `<div class="fx"><div><span class="sp">환율을 적으면 계산기가 나옵니다</span><button class="ed" data-a="rate">적기</button></div></div>`;
   if (fx.t !== S.trip.id) fx = { t: S.trip.id, v: (BASE[c] || 100).toLocaleString('ko-KR'), back: false }; const rt = r < 1 ? +r.toPrecision(3) : r.toFixed(2);
-  return `<div class="fx"><div><label><input inputmode="decimal" value="${esc(fx.v)}" data-num data-i="fx" aria-label="${fx.back ? '원' : u} 금액"><span>${fx.back ? '원' : esc(u)}</span></label><button data-a="fxsw" aria-label="${fx.back ? esc(u) : '원'}으로 바꿔 적기">${I('swap')}</button><output class="num">${fxOut()}</output></div><button class="fxl" data-a="fxh"><small class="num sp">1${esc(u)} ${rt}원, ${S.moves.some(m => m.kind === 'ex') ? '우리가 환전한 값' : '적어 둔 환율'}</small><b>환율 흐름</b></button></div>`;
+  return `<div class="fx"><div><label><input inputmode="decimal" value="${esc(fx.v)}" data-num data-i="fx" aria-label="${fx.back ? '원' : u} 금액"><span>${fx.back ? '원' : esc(u)}</span></label><button data-a="fxsw" aria-label="${fx.back ? esc(u) : '원'}으로 바꿔 적기">${I('swap')}</button><output class="num">${fxOut()}</output></div><button class="fxl" data-a="fxh"><small class="num sp">1${esc(u)} ${rt}\u00a0원, ${S.moves.some(m => m.kind === 'ex') ? '우리가 환전한 값' : '적어 둔 환율'}</small><b>환율 흐름</b></button></div>`;
 }
 async function fxFlow() {
   const c = S.trip.cur, u = M.unit(c), head = '<h3>환율 흐름</h3>', b = sheet(head + '<div class="wait" role="status"><span class="spin"></span><b>환율을 받는 중입니다</b></div>'); let p;
   try { p = await fxHistory(c, Date.now()); } catch (e) { console.error(e); if ($('.wait', b)) sheet(head + '<p class="warn">환율을 받지 못했습니다. 인터넷을 확인하고 다시 눌러 주세요.</p>'); return; }
   if (!$('.wait', b)) return; // 기다리는 사이에 창을 닫았다
   const k = p.at(-1)[1] < 1 ? 100 : 1, f = n => (n * k).toFixed(2), W = Math.max(240, b.clientWidth - 40), H = 170, s = shape(p, W, H), mine = M.rateOf(S.trip, S.moves), hiD = p.find(x => x[1] === s.hi)[0], loD = p.find(x => x[1] === s.lo)[0];
-  sheet(`${head}<p class="sub" id="fxd"></p><p class="fxn num" id="fxn"></p><svg class="fxg" viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 석 달. 가장 높은 날 ${day(hiD)} ${f(s.hi)}원, 가장 낮은 날 ${day(loD)} ${f(s.lo)}원"><path class="gl" d="M0 10H${W}M0 ${H - 10}H${W}"/><path class="ln1" d="M${s.at.map(a => a.map(n => n.toFixed(1)).join(' ')).join('L')}"/><path class="cr" id="fxc"/><circle r="6" id="fxo"/></svg><div class="row sub sm num"><span class="sp">${day(p[0][0])}</span><span>${day(p.at(-1)[0])}</span></div><dl><dt>가장 비쌌던 날</dt><dd class="num">${day(hiD)} ${f(s.hi)}원</dd><dt>가장 쌌던 날</dt><dd class="num">${day(loD)} ${f(s.lo)}원</dd>${mine ? `<dt>${S.moves.some(m => m.kind === 'ex') ? '우리가 환전한 값' : '적어 둔 환율'}</dt><dd class="num">${f(mine)}원</dd>` : ''}</dl><p class="tip">은행끼리 쓰는 기준 환율입니다. 실제로 바꿀 때는 수수료가 붙어 더 비쌉니다.</p>`);
-  const g = $('.fxg', b), put = i => { const [x, y] = s.at[i]; $('#fxd').textContent = `${day(p[i][0])}${i === p.length - 1 ? ', 가장 최근' : ''}`; $('#fxn').textContent = `${k}${u} ${f(p[i][1])}원`; $('#fxc').setAttribute('d', `M${x} 0V${H}`); $('#fxo').setAttribute('cx', x); $('#fxo').setAttribute('cy', y); };
+  sheet(`${head}<p class="sub" id="fxd"></p><p class="fxn num" id="fxn"></p><svg class="fxg" viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 석 달. 가장 높은 날 ${day(hiD)} ${f(s.hi)}\u00a0원, 가장 낮은 날 ${day(loD)} ${f(s.lo)}\u00a0원"><path class="gl" d="M0 10H${W}M0 ${H - 10}H${W}"/><path class="ln1" d="M${s.at.map(a => a.map(n => n.toFixed(1)).join(' ')).join('L')}"/><path class="cr" id="fxc"/><circle r="6" id="fxo"/></svg><div class="row sub sm num"><span class="sp">${day(p[0][0])}</span><span>${day(p.at(-1)[0])}</span></div><dl><dt>가장 비쌌던 날</dt><dd class="num">${day(hiD)} ${f(s.hi)}\u00a0원</dd><dt>가장 쌌던 날</dt><dd class="num">${day(loD)} ${f(s.lo)}\u00a0원</dd>${mine ? `<dt>${S.moves.some(m => m.kind === 'ex') ? '우리가 환전한 값' : '적어 둔 환율'}</dt><dd class="num">${f(mine)}\u00a0원</dd>` : ''}</dl><p class="tip">은행끼리 쓰는 기준 환율입니다. 실제로 바꿀 때는 수수료가 붙어 더 비쌉니다.</p>`);
+  const g = $('.fxg', b), put = i => { const [x, y] = s.at[i]; $('#fxd').textContent = `${day(p[i][0])}${i === p.length - 1 ? ', 가장 최근' : ''}`; $('#fxn').textContent = `${k}${u} ${f(p[i][1])}\u00a0원`; $('#fxc').setAttribute('d', `M${x} 0V${H}`); $('#fxo').setAttribute('cx', x); $('#fxo').setAttribute('cy', y); };
   const mv = e => { const r = g.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W; put(s.at.reduce((m, a, i) => Math.abs(a[0] - x) < Math.abs(s.at[m][0] - x) ? i : m, 0)); };
   g.addEventListener('pointermove', mv); g.addEventListener('pointerdown', mv); put(p.length - 1);
 }
@@ -108,9 +109,9 @@ export async function book() {
   return new Blob(out, { type: 'text/html' });
 }
 
-// 정리표를 저절로 맞추기. 서버와 다 맞춘 뒤에만, 총무로 볼 때만, 적은 것이 있는 여행만
+// 정리표를 저절로 맞추기. 배포한 앱에서만(미리보기는 진짜 표를 고치지 않는다). 서버와 다 맞춘 뒤에만, 총무로 볼 때만, 적은 것이 있는 여행만
 const bkey = id => 'book:' + id, stamp = () => { const t = T.now(), d = T.dayOf(t, 'Asia/Seoul'); return `${T.mnum(d)}월 ${T.dnum(d)}일 ${T.clockOf(t, 'Asia/Seoul')}`; };
-export const autobook = maker({ ready: () => !document.hidden && connected() && isChief() && info.state === 'ok' && !info.left && !info.big && Date.now() - info.at < 90000 && !!S.trip && S.items.length + S.spends.length > 0, id: () => S.trip.id, tabs: w => tables(S.trip, G.people, S, w), stamp, send: (id, tabs) => api({ a: 'book', t: id, tabs }, 120000), get: id => { try { return localStorage.getItem(bkey(id)); } catch { return null; } }, put: (id, v) => { try { localStorage.setItem(bkey(id), v); } catch {} }, clock: () => Date.now() });
+export const autobook = maker({ ready: () => !!VER && !document.hidden && connected() && isChief() && info.state === 'ok' && !info.left && !info.big && Date.now() - info.at < 90000 && !!S.trip && S.items.length + S.spends.length > 0 && sellReady(), id: () => S.trip.id, tabs: w => tables(S.trip, G.people, S, w, sellR()), stamp, send: (id, tabs) => api({ a: 'book', t: id, tabs }, 120000), get: id => { try { return localStorage.getItem(bkey(id)); } catch { return null; } }, put: (id, v) => { try { localStorage.setItem(bkey(id), v); } catch {} }, clock: () => Date.now() });
 
 // 정리표: 드라이브의 여행 폴더에 만드는 구글 시트. 만든 것이 있으면 여는 단추가 먼저다
 function tblView(x, fresh) {

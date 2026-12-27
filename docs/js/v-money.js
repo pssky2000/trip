@@ -6,8 +6,18 @@ import { status, locked } from './data.js';
 import { isMember, chiefOf } from './me.js';
 import { bar, lockSheet } from './v-trips.js';
 import { today, resume, again } from './v-cam.js';
+import { history as fxHistory, sellNow, CUT } from './fxhist.js';
 import { I, $, esc, sheet, closeSheet, go, toast } from './ui.js';
 const cur = () => S.trip.cur, U = () => M.unit(cur()), F = n => M.fm(n, cur()), W = n => M.fm(n, 'KRW'), lock = () => locked(S.trip, T.now());
+// 돌아온 뒤 남은 현지 돈은 쓸 일이 없으니 은행에 팔 때 값으로 센다. 여행 중에는 살 때 값
+const left$ = () => status(S.trip, T.now()) === 'past' && way() === 'club' && !!CUT[cur()] && M.cash(S.spends, S.moves) > 0, sell = () => left$() ? sellNow(cur()) : null, calcAll = () => M.settle(S.trip, S.spends, S.moves, sell()?.r);
+// 정리표를 맞추기 전에 팔 때 환율을 받아 둔다. 못 받으면 살 때 값으로 둔다
+let asked = ''; export const sellR = () => sell()?.r, sellReady = () => { if (!left$() || sell()) return true; const id = S.trip.id; if (asked === id) return true; if (asked !== '…') { asked = '…'; fxHistory(cur(), Date.now()).catch(() => {}).then(() => { asked = id; }); } return false; };
+// 새 환율을 받아 달라졌으면 보고 있는 화면만 다시 그린다
+function fresh(again) {
+  if (!left$()) return; const id = S.trip.id, h = location.hash, was = sell()?.r;
+  fxHistory(cur(), Date.now()).then(() => { if (S.trip?.id === id && location.hash === h && sell()?.r !== was) again(); }).catch(() => {});
+}
 const josa = (w, a, b) => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? a : b);
 // 돈 쓰는 방식: club 회비를 걷어 함께, home 우리 집 돈으로, homes 여러 집이 나눠 내기
 const way = () => S.trip.way || 'club', nameOf = id => members().find(m => m.id === id)?.name || G.people.find(p => p.id === id)?.name || '이름 없음';
@@ -16,8 +26,15 @@ const who = id => way() === 'homes' && !['pub', 'bank', 'card'].includes(id) ? h
 const rt = n => n < 1 ? String(+n.toPrecision(3)) : n.toFixed(2);
 const day = d => `${T.mnum(d)}월 ${T.dnum(d)}일`;
 const line = s => [s.place && s.place !== s.title ? s.place : '', s.payer === 'pub' ? '' : who(s.payer) + (s.payer === 'card' ? '' : way() === 'homes' && !s.gift ? '에서 냄' : s.payer === 'bank' ? '에서' : s.gift ? ' 한턱' : ' 개인 돈'), s.memo].filter(Boolean).join(', ') || s.cat;
-const row = s => `<button class="ln" data-a="spend" data-id="${s.id}"><span class="sp"><b>${esc(s.title || s.cat)}</b><small>${esc(line(s))}</small></span><b class="num amt2">${M.fm(s.amt, s.cur)}</b></button>`;
-const total = list => { const a = list.filter(s => s.cur !== 'KRW' || cur() === 'KRW').reduce((x, s) => x + s.amt, 0), w = cur() === 'KRW' ? 0 : list.filter(s => s.cur === 'KRW').reduce((x, s) => x + s.amt, 0); return [a || !w ? F(a) : '', w ? W(w) : ''].filter(Boolean).join(' + '); };
+// 현지 돈으로 쓴 것은 원으로 얼마인지 작게. 카드처럼 원으로 나간 돈을 적어 두었으면 그 값, 아니면 살 때 환율
+const won = s => s.cur === 'KRW' ? 0 : M.krwOf(s, M.rateOf(S.trip, S.moves)), wonOf = s => won(s) ? `<small>${W(won(s))}</small>` : '';
+const row = s => `<button class="ln" data-a="spend" data-id="${s.id}"><span class="sp"><b>${esc(s.title || s.cat)}</b><small>${esc(line(s))}</small></span><span class="num rr${s.gift ? ' gf' : ''}"><b class="amt2">${al(s.amt, s.cur)}</b>${s.gift ? '<small>합계에서 뺌</small>' : wonOf(s)}</span></button>`;
+// 한턱낸 돈은 함께 쓴 돈이 아니라서 합계에 넣지 않는다
+const ours = l => l.filter(s => !s.gift);
+const wsum = x => (l => l.every(s => s.cur === 'KRW' || won(s)) ? W(l.reduce((x, s) => x + (s.cur === 'KRW' ? s.amt : won(s)), 0)) : total(l))(ours(x)); // 날짜 합계는 원 하나로(두 줄로 밀리지 않게)
+// '원'이 없는 현지 돈은 그 자리만큼 비워 숫자 끝을 원화와 맞춘다
+const al = (n, c) => M.fm(n, c) + (c === 'KRW' ? '' : '<i class="wn" aria-hidden="true">\u00a0원</i>');
+const total = x => { const list = ours(x), a = list.filter(s => s.cur !== 'KRW' || cur() === 'KRW').reduce((x, s) => x + s.amt, 0), w = cur() === 'KRW' ? 0 : list.filter(s => s.cur === 'KRW').reduce((x, s) => x + s.amt, 0); return a && w && M.rateOf(S.trip, S.moves) ? wsum(list) : [a || !w ? (w ? F(a) : al(a, cur())) : '', w ? W(w) : ''].filter(Boolean).join(' + '); };
 
 // 사진은 화면을 그린 뒤에 채운다. 합계 줄 자리를 알면 그 줄만, 모르면 사진 전체
 const urls = new Map();
@@ -49,17 +66,25 @@ function check() {
 }
 export function render(v, sub) {
   if (sub === 'all') return all(v); if (sub === 'settle') return table(v);
-  resume();
-  const now = status(S.trip, T.now()) === 'now', list = now ? S.spends.filter(s => s.date === today()) : S.spends, top = M.byDate(list).flatMap(x => x[1]).slice(0, 3), c = M.cash(S.spends, S.moves), w = way(), st = M.settle(S.trip, S.spends, S.moves), ex = S.moves.some(m => m.kind === 'ex');
-  const band = (t, n) => `<div class="row"><h2 class="sp">${t}</h2><b class="num">${n}</b></div>`; // 남은 돈과 쓴 돈을 같은 모양으로
-  const head = w === 'club' ? `<section class="today now1">${band('남은 돈', cur() === 'KRW' || st.rate || !c ? W(st.left) : `${F(c)} + ${W(M.bank(S.spends, S.moves))}`)}${rest(st.rate)}</section>${c < 0 ? '<p class="warn">받은 돈보다 쓴 돈이 많습니다. 환전을 빠뜨렸는지 봐 주세요.</p>' : ''}` : `<section class="today now1">${band(now ? '지금까지 쓴 돈' : '모두 쓴 돈', st.noRate ? total(S.spends) : W(st.total))}${w === 'home' && ex ? `<dl class="rest"><dt>남은 현금</dt><dd class="num">${F(c)}</dd></dl>` : ''}</section>${st.noRate ? '<p class="sub">환율을 적으면 원으로 더해 보여 줍니다.</p>' : ''}`;
+  resume(); fresh(() => render(v, sub));
+  const now = status(S.trip, T.now()) === 'now', list = now ? S.spends.filter(s => s.date === today()) : S.spends, top = M.byDate(list).flatMap(x => x[1]).slice(0, 3), c = M.cash(S.spends, S.moves), w = way(), st = calcAll(), ex = S.moves.some(m => m.kind === 'ex');
+  const head = w === 'club' ? `<section class="today now1">${band('남은 돈', cur() === 'KRW' || st.rate || !c ? W(st.left) : `${F(c)} + ${W(M.bank(S.spends, S.moves))}`)}${rest(st.sell || st.rate)}</section>${c < 0 ? '<p class="warn">받은 돈보다 쓴 돈이 많습니다. 환전을 빠뜨렸는지 봐 주세요.</p>' : ''}` : `<section class="today now1">${band(now ? '지금까지 쓴 돈' : '모두 쓴 돈', st.noRate ? total(S.spends) : W(st.total))}${w === 'home' && ex ? `<dl class="rest"><dt>남은 현금</dt><dd class="num">${F(c)}</dd></dl>` : ''}</section>${st.noRate ? '<p class="sub">환율을 적으면 원으로 더해 보여 줍니다.</p>' : ''}`;
+  // 다녀온 여행은 마지막 세 줄 대신 여행 중·여행 전 두 줄. 누르면 그 탭이 열린다
+  const [A, B] = halves(), sl = (v, t, u, l) => `<button class="ln" data-a="sgo" data-v="${v}"><span class="sp"><b class="go1">${t}${I('r')}</b><small class="num">${u}</small></span><b class="num amt2 big1">${wsum(l)}</b></button>`;
+  const split = status(S.trip, T.now()) === 'past' && A.length && B.length ? sl('', '여행 중에 쓴 돈', `${day(S.trip.from)}~${S.trip.from.slice(0, 7) === S.trip.to.slice(0, 7) ? T.dnum(S.trip.to) + '일' : day(S.trip.to)}`, A) + sl('1', '여행 전 예약', '떠나기 전에 낸 돈', B) : '';
   const exb = `<button class="btn" data-a="ex">${cur() === 'KRW' ? '현금 찾기' : '환전'}</button>`, btns = w === 'club' ? `<button class="btn" data-a="fee">회비</button>${exb}<button class="btn" data-a="settle">정산</button>` : w === 'home' ? `${exb}<button class="btn" data-a="settle">어디에 썼나</button>` : `${cur() === 'KRW' ? '' : '<button class="btn" data-a="rate">환율</button>'}<button class="btn" data-a="settle">정산</button>`;
   v.innerHTML = `<div class="wide"><div class="c1">${bar()}<h1 class="dt1">경비</h1>${head}${check()}</div>
-<div class="c2"><section class="today"><div class="row"><h2 class="sp">${now ? '오늘 쓴 돈' : w === 'club' ? '모두 쓴 돈' : '쓴 것'}</h2>${now || w === 'club' ? `<b class="num">${!now && !st.noRate ? W(st.total) : total(list)}</b>` : ''}</div>${!now && !st.noRate && st.gift ? `<p class="sub num" style="padding:8px 16px 0">한턱낸 돈 ${W(st.gift)}은 뺐습니다.</p>` : ''}${top.map(row).join('') || `<p class="sub" style="padding:14px 16px">${now ? '오늘은 아직 없습니다.' : '아직 없습니다.'}</p>`}${S.spends.length ? `<a class="more" href="#money/all">쓴 것 모두 보기${I('r')}</a>` : ''}</section><div class="go3">${btns}</div></div></div>`;
+<div class="c2"><section class="today"><div class="row"><h2 class="sp">${now ? '오늘 쓴 돈' : w === 'club' ? '모두 쓴 돈' : '쓴 것'}</h2>${now || w === 'club' ? `<b class="num">${!now && !st.noRate ? W(st.total) : total(list)}</b>` : ''}</div>${split || `${top.map(row).join('') || `<p class="sub" style="padding:14px 16px">${now ? '오늘은 아직 없습니다.' : '아직 없습니다.'}</p>`}${S.spends.length ? `<a class="more" href="#money/all">쓴 것 모두 보기${I('r')}</a>` : ''}`}</section><div class="go3">${btns}</div></div></div>`;
   fill(v);
 }
+// 쓴 것 모두: 떠나기 전에 낸 예약과 여행 중에 쓴 것을 탭으로 나눈다. 한쪽만 있으면 탭을 두지 않는다
+let pre = { t: '', on: false };
+const halves = () => [S.spends.filter(s => s.date >= S.trip.from), S.spends.filter(s => s.date < S.trip.from)];
 function all(v) {
-  v.innerHTML = `<a class="back" href="#money">${I('l')}경비</a><h1>쓴 것 모두</h1>` + (M.byDate(S.spends).map(([d, l]) => `<section class="today"><div class="row"><h2 class="sp">${day(d)} ${T.wday(d)}</h2><b class="num">${total(l)}</b></div>${l.map(row).join('')}</section>`).join('') || '<p class="blank">아직 쓴 돈이 없습니다.</p>');
+  if (pre.t !== S.trip.id) pre = { t: S.trip.id, on: false };
+  const [A, B] = halves(), two = A.length && B.length, list = !two ? S.spends : pre.on ? B : A;
+  const tabs = two ? `<div class="chips two"><button data-a="stab" data-v="" aria-pressed="${!pre.on}">여행 중</button><button data-a="stab" data-v="1" aria-pressed="${pre.on}">여행 전 예약</button></div><dl class="rest"><dt>${pre.on ? '여행 전에 낸 돈' : '여행 중에 쓴 돈'}</dt><dd class="num">${wsum(list)}</dd></dl>` : '';
+  v.innerHTML = `<a class="back" href="#money">${I('l')}경비</a><h1>쓴 것 모두</h1>${tabs}` + (M.byDate(list).map(([d, l]) => `<section class="today"><div class="row"><h2 class="sp">${day(d)} ${T.wday(d)}</h2><b class="num">${wsum(l)}</b></div>${l.map(row).join('')}</section>`).join('') || '<p class="blank">아직 쓴 돈이 없습니다.</p>');
 }
 
 // ── 쓴 돈 적기·고치기 ──
@@ -89,7 +114,7 @@ const byCard = q => q.r?.pay === 'card' && way() === 'club' && cur() !== 'KRW' &
 // 원으로 낸 영수증은 바트 현금이 아니라 통장이나 카드에서 나간 것이다
 const ofRcp = q => blank({ date: q.r?.date || q.date, time: q.r?.time || (q.r?.date && q.r.date !== q.date ? '' : q.time), ...(q.r?.cur === 'KRW' && cur() !== 'KRW' ? { cur: 'KRW', ...(way() === 'homes' ? {} : { payer: way() === 'home' ? 'card' : 'bank' }) } : q.r?.pay === 'card' && way() === 'home' ? { payer: 'card' } : {}), title: q.r?.title || '', place: q.r?.place || '', cat: q.r?.cat || '식사', amt: q.r?.total || 0 });
 function look(s) {
-  sheet(`<h3>${esc(s.title || s.cat)}</h3>${s.rcp ? img(s.rcp, null, 'whole') : ''}<dl><dt>금액</dt><dd class="num">${M.fm(s.amt, s.cur)}</dd><dt>항목</dt><dd>${esc(s.cat)}</dd>${s.place ? `<dt>가게</dt><dd>${esc(s.place)}</dd>` : ''}<dt>날짜</dt><dd class="num">${day(s.date)} ${esc(s.time || '')}</dd><dt>낸 돈</dt><dd>${esc(who(s.payer))}</dd></dl>`); fill($('#sheetIn'));
+  sheet(`<h3>${esc(s.title || s.cat)}</h3>${s.rcp ? img(s.rcp, null, 'whole') : ''}<dl><dt>금액</dt><dd class="num">${M.fm(s.amt, s.cur)}</dd>${won(s) ? `<dt>원으로</dt><dd class="num">${W(won(s))}</dd>` : ''}<dt>항목</dt><dd>${esc(s.cat)}</dd>${s.place ? `<dt>가게</dt><dd>${esc(s.place)}</dd>` : ''}<dt>날짜</dt><dd class="num">${day(s.date)} ${esc(s.time || '')}</dd><dt>낸 돈</dt><dd>${esc(who(s.payer))}</dd></dl>`); fill($('#sheetIn'));
 }
 async function commit(keys, fn, msg, r, undo = true) {
   try { await change(keys, fn); } catch (e) { console.error(e); toast('저장하지 못했습니다. 폰의 저장 공간을 확인해 주세요.'); return; }
@@ -98,18 +123,33 @@ async function commit(keys, fn, msg, r, undo = true) {
 
 // ── 회비와 환전 ──
 const mvName = m => m.kind === 'in' ? m.memo || '그 밖에 들어온 돈' : m.kind === 'fee' ? who(m.who) : cur() === 'KRW' ? '현금' : F(m.amt);
+const band = (t, n) => `<div class="row"><h2 class="sp">${t}</h2><b class="num">${n}</b></div>`; // 합계는 어디서나 같은 띠로
+// 회비는 한 사람에 한 줄. 누르면 언제 얼마씩 냈는지 펼쳐진다
+const delB = (m, L) => L ? '' : `<button type="button" class="ed" data-a="mvdel" data-id="${m.id}">지우기</button>`;
+function feeList(L) {
+  const f = S.moves.filter(m => m.kind === 'fee'), ids = [...new Set([...S.trip.members.map(m => m.id), ...f.map(m => m.who)])].map(id => [id, f.filter(m => m.who === id).sort((x, y) => x.date < y.date ? 1 : -1)]).filter(x => x[1].length), etc = S.moves.filter(m => m.kind === 'in');
+  return `${ids.length ? `<div class="men">${ids.map(([id, l]) => `<details class="man"><summary><b class="sp">${esc(who(id))}</b><b class="num">${W(l.reduce((x, m) => x + m.krw, 0))}</b></summary><div class="in">${l.map(m => `<div class="pay1"><span class="sp">${m.memo ? esc(m.memo) : day(m.date)}</span><span class="num">${W(m.krw)}</span>${delB(m, L)}</div>`).join('')}</div></details>`).join('')}</div>` : ''}${etc.length ? `<section class="today">${band('그 밖에 들어온 돈', W(etc.reduce((x, m) => x + m.krw, 0)))}<div class="men">${etc.map(m => `<div class="li"><span class="sp"><b>${esc(mvName(m))}</b><small class="num">${day(m.date)}</small></span><b class="num">${W(m.krw)}</b>${delB(m, L)}</div>`).join('')}</div></section>` : ''}`;
+}
 function moves(kind) {
   const fee = kind === 'fee', kr = cur() === 'KRW', club = way() === 'club', L = lock(), a = S.moves.filter(m => m.kind === kind || (fee && m.kind === 'in')).sort((x, y) => x.date < y.date ? 1 : -1), rate = M.rateOf(S.trip, S.moves), sum = k => a.filter(m => m.kind === k).reduce((x, m) => x + m.krw, 0);
-  sheet(`<h3>${fee ? '회비' : kr ? '현금 찾기' : '환전'}</h3><p class="sub num">${fee ? `모두 ${W(sum('fee'))}을 걷었습니다.${sum('in') ? ` 그 밖에 ${W(sum('in'))}이 들어왔습니다.` : ''}` : kr || !a.length ? (kr ? '통장에서 찾은 돈입니다.' : '원을 현지 돈으로 바꾼 것을 적습니다.') : `1${esc(U())}에 ${rt(rate)}원, 우리가 환전한 값입니다.`}</p>
-${L ? '' : `<form data-f="move" data-k="${kind}" autocomplete="off">${fee ? `<p class="f">낸 사람</p><div class="chips">${chip('who', 'all', '모두 같은 금액', true)}${members().map(m => chip('who', m.id, m.name, false)).join('')}${chip('who', 'in', '이자·그 밖', false)}</div><input type="hidden" name="who" value="all">` : club ? `<p class="f">누구 돈으로 바꿨나요?</p><div class="chips">${chip('who', 'bank', '회비 통장', true)}${members().map(m => chip('who', m.id, m.name, false)).join('')}</div><p class="tip" data-own hidden>개인 돈으로 바꿔 공금에 넣은 것입니다. 통장은 그대로이고, 정산 때 돌려받을 돈에 들어갑니다.</p><input type="hidden" name="who" value="bank">` : ''}<label class="f"><span data-l>${fee ? '한 사람이 낸 금액' : club ? '통장에서 나간 돈' : '바꾼 원화'}</span><span class="amtin"><input name="krw" inputmode="numeric" data-num placeholder="0" required><span>원</span></span></label>${fee || kr ? '' : `<label class="f">받은 돈<span class="amtin"><input name="amt" inputmode="decimal" data-num placeholder="0" required><span>${esc(U())}</span></span></label>`}${fee ? '<label class="f" data-memo hidden>무슨 돈인가요<input name="memo" value="통장 이자" maxlength="30"></label>' : ''}<label class="f">날짜<input type="date" name="date" value="${today()}" required></label><button class="btn p" style="margin-top:16px">넣기</button></form>`}
-${a.length ? `<p class="f">넣은 것</p>${a.map(m => `<div class="li"><span class="sp"><b>${esc(mvName(m))}</b><small class="num">${m.kind === 'fee' && m.memo ? esc(m.memo) : day(m.date)}${m.kind === 'ex' && m.who ? `, ${esc(who(m.who))} 개인 돈` : ''}</small></span><b class="num">${W(m.krw)}</b>${L ? '' : `<button type="button" class="ed" data-a="mvdel" data-id="${m.id}">지우기</button>`}</div>`).join('')}` : ''}`);
+  const got = a.reduce((x, m) => x + (m.kind === 'ex' ? m.amt || 0 : 0), 0), head = !a.length ? `<p class="sub">${fee ? '아직 걷은 회비가 없습니다.' : kr ? '통장에서 찾은 돈입니다.' : '원을 현지 돈으로 바꾼 것을 적습니다.'}</p>` : `<section class="today">${band(fee ? '모두 걷은 회비' : kr ? '모두 찾은 돈' : '모두 환전한 돈', W(sum(kind)))}${fee || kr ? '' : `<dl class="rest"><dt>받은 ${esc(U())}</dt><dd class="num">${al(got, cur())}</dd><dt>평균 환율</dt><dd class="num">1${esc(U())}에 ${rt(rate)}\u00a0원</dd></dl>`}</section>`;
+  sheet(`<h3>${fee ? '회비' : kr ? '현금 찾기' : '환전'}</h3>${head}${fee ? feeList(L) : ''}
+${L ? '' : `<details class="man addf"${a.length ? '' : ' open'}><summary><b class="sp">${fee ? '회비' : kr ? '찾은 돈' : '환전'} 넣기</b></summary><form data-f="move" data-k="${kind}" autocomplete="off">${fee ? `<p class="f">낸 사람</p><div class="chips">${chip('who', 'all', '모두 같은 금액', true)}${members().map(m => chip('who', m.id, m.name, false)).join('')}${chip('who', 'in', '이자·그 밖', false)}</div><input type="hidden" name="who" value="all">` : club ? `<p class="f">누구 돈으로 바꿨나요?</p><div class="chips">${chip('who', 'bank', '회비 통장', true)}${members().map(m => chip('who', m.id, m.name, false)).join('')}</div><p class="tip" data-own hidden>개인 돈으로 바꿔 공금에 넣은 것입니다. 통장은 그대로이고, 정산 때 돌려받을 돈에 들어갑니다.</p><input type="hidden" name="who" value="bank">` : ''}<label class="f"><span data-l>${fee ? '한 사람이 낸 금액' : club ? '통장에서 나간 돈' : '바꾼 원화'}</span><span class="amtin"><input name="krw" inputmode="numeric" data-num placeholder="0" required><span>원</span></span></label>${fee || kr ? '' : `<label class="f">받은 돈<span class="amtin"><input name="amt" inputmode="decimal" data-num placeholder="0" required><span>${esc(U())}</span></span></label>`}${fee ? '<label class="f" data-memo hidden>무슨 돈인가요<input name="memo" value="통장 이자" maxlength="30"></label>' : ''}<label class="f">날짜<input type="date" name="date" value="${today()}" required></label><button class="btn p" style="margin-top:16px">넣기</button></form></details>`}
+${a.length && !fee ? `<div class="men">${a.map(m => `<div class="li"><span class="sp"><b>${esc(mvName(m))}</b><small class="num">${day(m.date)}${m.who ? `, ${esc(who(m.who))} 개인 돈` : club ? ', 회비 통장에서' : ''}</small></span><span class="num rr"><b>${W(m.krw)}</b>${m.kind === 'ex' && m.amt && !kr ? `<small>1${esc(U())}에 ${rt(m.krw / m.amt)}\u00a0원</small>` : ''}</span>${delB(m, L)}</div>`).join('')}</div>` : ''}`);
 }
 // ── 정산 ──
 const COL = ['#58308f', '#9a78c9', '#c9b5e4', '#2f7d8c', '#8fb07a', '#b9b3c2'];
+// 원형 그림: 맨 위에서 오른쪽으로 큰 것부터. 조각이 9%보다 작으면 글씨가 안 들어가 아래 줄의 %로만 본다
+function ring(a, pc) {
+  const all = a.reduce((x, y) => x + y, 0), R = 74, C = 2 * Math.PI * R, gap = a.length > 1 ? 2.5 : 0; let at = 0; if (!(all > 0)) return '';
+  const p = a.map((v, i) => { const f = v / all, m = (at + f / 2) * 2 * Math.PI - Math.PI / 2, o = { arc: `<circle r="${R}" stroke="${COL[i]}" stroke-dasharray="${Math.max(f * C - gap, 1).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-at * C - gap / 2).toFixed(2)}"/>`, t: pc[i] < 9 ? '' : `<text x="${(R * Math.cos(m)).toFixed(1)}" y="${(R * Math.sin(m)).toFixed(1)}" fill="${i === 0 || i === 3 ? '#fff' : '#241b33'}">${pc[i]}%</text>` }; at += f; return o; });
+  return `<svg class="ring num" viewBox="-100 -100 200 200" aria-hidden="true"><g transform="rotate(-90)" fill="none" stroke-width="46">${p.map(x => x.arc).join('')}</g>${p.map(x => x.t).join('')}<text class="mid1" y="-10">어디에</text><text class="mid1" y="12">썼나</text></svg>`;
+}
 function settle() {
   const s = M.settle(S.trip, S.spends, S.moves); if (s.noRate) return lock() ? lockSheet() : askRate();
   const a = Object.entries(s.cat).sort((x, y) => y[1] - x[1]), top = a.length > 6 ? [...a.slice(0, 5), ['나머지', a.slice(5).reduce((x, y) => x + y[1], 0)]] : a;
-  sheet(`<h3>${way() === 'home' ? '어디에 썼나' : '정산'}</h3><p class="sub">지금까지 쓴 돈</p><p class="amt num">${W(s.total)}</p>${top.length ? `${way() === 'home' ? '' : '<p class="f">어디에 썼나</p>'}<div class="strip" aria-hidden="true">${top.map((x, i) => `<i style="flex:${x[1]};background:${COL[i]}"></i>`).join('')}</div><div class="key">${top.map((x, i) => `<div><i style="background:${COL[i]}"></i>${esc(x[0])}<span class="num">${W(x[1])}</span></div>`).join('')}</div>` : ''}${s.gift ? `<p class="tip num">한턱낸 돈 ${W(s.gift)}은 뺐습니다.</p>` : ''}${way() === 'home' ? '' : `<button class="btn p" style="margin-top:18px" data-a="table">${way() === 'homes' ? '집끼리 주고받을 돈 보기' : fin() ? '정산 결과 보기' : '돌려준 돈과 남은 돈 보기'}</button>`}`);
+  const pc = M.percents(top.map(x => x[1]));
+  sheet(`<h3>${way() === 'home' ? '쓴 돈' : '정산'}</h3><section class="today">${band(status(S.trip, T.now()) === 'past' ? '모두 쓴 돈' : '지금까지 쓴 돈', W(s.total))}</section>${top.length ? `${ring(top.map(x => x[1]), pc)}<div class="key">${top.map((x, i) => `<div><i style="background:${COL[i]}"></i>${esc(x[0])}<small class="num">${pc[i]}%</small><span class="num">${W(x[1])}</span></div>`).join('')}</div>` : ''}${way() === 'home' ? '' : `<button class="btn p" style="margin-top:18px" data-a="table">${way() === 'homes' ? '집끼리 주고받을 돈 보기' : fin() ? '정산 결과 보기' : '돌려준 돈과 남은 돈 보기'}</button>`}`);
 }
 const askRate = () => sheet(`<h3>환율</h3><p>${esc(josa(U(), '을', '를'))} 원으로 바꿀 때 씁니다.</p><form data-f="rate"><label class="f">1${esc(U())}에<span class="amtin"><input name="rate" inputmode="decimal" value="${S.trip.rate || ''}" placeholder="0" required><span>원</span></span></label><button class="btn p" style="margin-top:16px">저장</button></form>`);
 const OFF = '<p class="warn">명단에 없는 사람이 낸 돈이 있어 정산이 맞지 않습니다. [쓴 것 모두 보기]와 [회비]에서 "이름 없음"이나 빠진 사람을 찾아 고쳐 주세요.</p>';
@@ -122,16 +162,22 @@ const fin = () => S.moves.find(m => m.kind === 'fin'), pays = () => S.moves.filt
 // 한 사람에 한 줄. 누르면 언제 왜 줬는지 펼쳐진다(같은 사람에게 여러 번 줘도 합쳐서 한 줄)
 const payBy = () => [...new Set(pays().map(m => m.who))].map(id => { const a = pays().filter(m => m.who === id), k = a.reduce((x, m) => x + (m.amt || 0), 0), w = a.reduce((x, m) => x + (m.amt ? 0 : m.krw || 0), 0); return { id, a, sum: [k ? F(k) : '', w ? W(w) : ''].filter(Boolean).join(' + ') }; });
 const payList = done => payBy().map(p => `<details class="man"><summary><span class="sp"><b>${esc(who(p.id))}</b><small class="num">${[...new Set(p.a.map(m => day(m.date)))].join(', ')}</small></span><b class="num">${p.sum}</b></summary><div class="in">${p.a.map(m => `<div class="pay1"><span class="sp">${m.memo ? esc(m.memo) : '까닭을 적지 않았습니다'}<small class="num">${day(m.date)}, ${m.amt ? '공금에서' : '회비 통장에서'} ${paid(m)}</small></span>${done ? '' : `<button type="button" class="ed" data-a="pbdel" data-id="${m.id}">지우기</button>`}</div>`).join('')}</div></details>`).join('');
-const rest = rate => { const c = M.cash(S.spends, S.moves); return `<dl class="rest"><dt>회비 통장</dt><dd class="num">${W(M.bank(S.spends, S.moves))}</dd><dt>${cur() === 'KRW' ? '현금' : '남은 ' + esc(U())}</dt><dd class="num">${F(c)}${rate && c && cur() !== 'KRW' ? `<small>${W(c * rate)}</small>` : ''}</dd></dl>`; };
+const rest = rate => { const c = M.cash(S.spends, S.moves); return `<dl class="rest"><dt>회비 통장</dt><dd class="num">${W(M.bank(S.spends, S.moves))}</dd><dt>${rate && c && cur() !== 'KRW' ? `<button class="go1" data-a="rinfo">남은 ${esc(U())}${I('r')}</button>` : cur() === 'KRW' ? '현금' : '남은 ' + esc(U())}</dt><dd class="num">${rate && c && cur() !== 'KRW' ? `<button class="rv" data-a="rinfo" aria-label="${F(c)}, ${W(c * rate)}. 환율 보기"><span>${al(c, cur())}</span><small>${W(c * rate)}</small></button>` : al(c, cur())}</dd></dl>`; };
+// 남은 현지 돈을 누르면: 얼마로 쳐서 원이 되었는지
+function rateInfo() {
+  const c = M.cash(S.spends, S.moves), r = M.rateOf(S.trip, S.moves), ex = S.moves.filter(m => m.kind === 'ex' && m.amt), a = ex.length, q = sell(); if (!r) return;
+  sheet(`<h3>남은 ${esc(U())}</h3><dl><dt>남은 돈</dt><dd class="num">${F(c)}</dd>${q ? `<dt>팔 때 환율</dt><dd class="num">1${esc(U())}에 ${rt(q.r)}\u00a0원</dd><dt>팔면 받는 돈</dt><dd class="num">${W(c * q.r)}</dd>` : ''}<dt>${a ? '살 때 환율 (평균)' : '적어 둔 환율'}</dt><dd class="num">1${esc(U())}에 ${rt(r)}\u00a0원</dd><dt>${a ? '살 때 값으로' : '원으로'}</dt><dd class="num">${W(c * r)}</dd></dl><p class="tip num">${q ? `${day(q.d)} 기준 환율 ${rt(q.base)}\u00a0원에서 하나은행이 현찰을 살 때 빼는 ${+(q.cut * 100).toFixed(2)}%를 뺀 어림입니다. 은행과 날짜에 따라 조금 다릅니다.` : '은행에 되팔면 이보다 적게 받습니다.'}</p>`);
+}
 function payForm() {
   const kr = cur() === 'KRW'; sheet(`<h3>돌려준 돈 적기</h3><form data-f="pay" data-own="pub" autocomplete="off"><p class="f">받은 사람</p><div class="chips">${members().map(m => chip('who', m.id, m.name, false)).join('')}</div><input type="hidden" name="who" value=""><p class="f">어느 돈으로 줬나요?</p><div class="chips">${chip('from', 'pub', kr ? '현금' : `공금 (${esc(U())})`, true)}${chip('from', 'bank', '회비 통장 (원)', false)}</div><input type="hidden" name="from" value="pub"><label class="f">금액<span class="amtin"><input name="amt" inputmode="decimal" data-num placeholder="0" required><span data-u>${esc(kr ? '원' : U())}</span></span></label><label class="f">까닭<input name="memo" maxlength="60" placeholder="비워도 됩니다"></label><label class="f">날짜<input type="date" name="date" value="${T.dayOf(T.now(), S.trip.homeTz)}" required></label><button class="btn p" style="margin-top:16px">넣기</button></form>`);
 }
 // 돌려줄 돈을 이미 돌려줬으면 남은 공금은 모두의 것이라 똑같이 나눈다
-const even = s => { const n = s.n || 1, few = s.n < members().length; return `<section class="today"><div class="row"><h2 class="sp">${s.left < 0 ? '모자란 돈' : '남은 돈을 나눈다면'}</h2></div><dl class="rest"><dt>${few ? '회비 낸 ' : ''}${n}명이 똑같이, 한 사람에</dt><dd class="num">${W(Math.abs(s.left) / n)}</dd></dl>${s.left < 0 ? '' : '<p class="sub" style="padding:0 16px">꼭 나누지 않아도 됩니다. 남겨 두었다가 다음 여행에 써도 됩니다.</p>'}</section>`; };
+const soldAt = s => `남은 ${esc(josa(U(), '은', '는'))} 은행에 팔 때 값(1${esc(U())}에 ${rt(s.sell)}\u00a0원)으로 셌습니다.`;
+const even = s => { const n = s.n || 1, few = s.n < members().length; return `<section class="today"><div class="row"><h2 class="sp">${s.left < 0 ? '모자란 돈' : '남은 돈을 나눈다면'}</h2></div><dl class="rest"><dt>${few ? '회비 낸 ' : ''}${n}명이 똑같이, 한 사람에</dt><dd class="num">${W(Math.abs(s.left) / n)}</dd></dl>${s.left < 0 ? '' : '<p class="sub" style="padding:0 16px">꼭 나누지 않아도 됩니다. 남겨 두었다가 다음 여행에 써도 됩니다.</p>'}${s.sell ? `<p class="sub num" style="padding:6px 16px 0">${soldAt(s)}</p>` : ''}</section>`; };
 const some = r => r.fee || r.paid || r.share || r.back; // 돈이 오간 사람만
 function table(v) {
-  const s = M.settle(S.trip, S.spends, S.moves); if (way() === 'home') return go('#money'); if (way() === 'homes') return tableHomes(v, s);
-  const f = fin(), calc = s.noRate ? '' : `<section class="today"><div class="row"><h2 class="sp">${s.left < 0 ? '더 낼 돈' : '남은 돈을 나눈다면'}</h2></div>${s.left < 0 ? '' : '<p class="sub" style="padding:8px 16px 0">꼭 나누지 않아도 됩니다. 남겨 두었다가 다음 여행에 써도 됩니다.</p>'}</section><div class="men">${s.rows.filter(some).map(r => `<details class="man"><summary><b class="sp">${esc(who(r.id))}</b>${r.get < 0 ? `<span class="sub">더 낼 돈</span>` : ''}<b class="num${r.get < 0 ? ' neg' : ''}">${W(Math.abs(r.get))}</b></summary><div class="in"><dl><dt>낸 회비</dt><dd class="num">${W(r.fee)}</dd>${r.paid ? `<dt>개인 돈으로 낸 것</dt><dd class="num">${W(r.paid)}</dd>` : ''}${r.inc ? `<dt>이자·그 밖 몫</dt><dd class="num">${W(r.inc)}</dd>` : ''}<dt>쓴 돈 중 내 몫</dt><dd class="num">${W(r.share)}</dd>${r.back ? `<dt>이미 돌려준 돈</dt><dd class="num">${W(r.back)}</dd>` : ''}</dl></div></details>`).join('')}</div>${cur() === 'KRW' || !s.rate ? '' : `<p class="tip num">1${esc(josa(U(), '은', '는'))} ${rt(s.rate)}원으로 셌습니다.</p>`}`;
+  const s = calcAll(); fresh(() => table(v)); if (way() === 'home') return go('#money'); if (way() === 'homes') return tableHomes(v, s);
+  const f = fin(), calc = s.noRate ? '' : `<section class="today"><div class="row"><h2 class="sp">${s.left < 0 ? '더 낼 돈' : '남은 돈을 나눈다면'}</h2></div>${s.left < 0 ? '' : '<p class="sub" style="padding:8px 16px 0">꼭 나누지 않아도 됩니다. 남겨 두었다가 다음 여행에 써도 됩니다.</p>'}</section><div class="men">${s.rows.filter(some).map(r => `<details class="man"><summary><b class="sp">${esc(who(r.id))}</b>${r.get < 0 ? `<span class="sub">더 낼 돈</span>` : ''}<b class="num${r.get < 0 ? ' neg' : ''}">${W(Math.abs(r.get))}</b></summary><div class="in"><dl><dt>낸 회비</dt><dd class="num">${W(r.fee)}</dd>${r.paid ? `<dt>개인 돈으로 낸 것</dt><dd class="num">${W(r.paid)}</dd>` : ''}${r.inc ? `<dt>이자·그 밖 몫</dt><dd class="num">${W(r.inc)}</dd>` : ''}<dt>쓴 돈 중 내 몫</dt><dd class="num">${W(r.share)}</dd>${r.cut > 0 ? `<dt>남은 ${esc(josa(U(), '을', '를'))} 팔 때 줄어드는 몫</dt><dd class="num">${W(r.cut)}</dd>` : ''}${r.back ? `<dt>이미 돌려준 돈</dt><dd class="num">${W(r.back)}</dd>` : ''}</dl></div></details>`).join('')}</div>${cur() === 'KRW' || !s.rate ? '' : `<p class="tip num">1${esc(josa(U(), '은', '는'))} ${rt(s.rate)}\u00a0원으로 셌습니다.${s.sell ? ' ' + soldAt(s) : ''}</p>`}`;
   const send = '<button class="btn" data-a="sendSettle">카톡으로 보내기</button>', given = d => pays().length || !d ? `<section class="today"><div class="row"><h2 class="sp">돌려준 돈</h2></div>${pays().length ? `<div class="paid">${payList(d)}</div>` : ''}${d ? '' : '<button class="more" data-a="payback">돌려준 돈 적기' + I('r') + '</button>'}</section>` : '';
   v.innerHTML = `<a class="back" href="#money">${I('l')}경비</a><h1>${f ? '정산 결과' : '정산'}</h1>` + (s.off ? OFF : '') + (s.noRate ? '<p class="blank">환율을 먼저 적어 주세요.</p><button class="btn p" data-a="settle">환율 적기</button>'
     : f ? `<p class="sub num" style="margin-top:8px">${day(f.date)}에 정산을 마쳤습니다.</p><section class="today"><div class="row"><h2 class="sp">남겨 둔 공금</h2></div>${rest()}</section>${given(true)}<div class="stack">${send}</div>${even(s)}<div class="stack"><button class="btn" data-a="unfin">정산 다시 열기</button></div>`
@@ -152,7 +198,7 @@ function pick(f, n, v) {
   f.dataset.own = ['pub', 'bank'].includes(f.payer.value) ? f.payer.value : 'own'; f.dataset.cur = f.cur.value === 'KRW' ? 'KRW' : 'L'; $('.sw', f)?.setAttribute('aria-checked', f.cur.value === 'KRW');
 }
 export const acts = {
-  sp: () => form(blank()),
+  rinfo: rateInfo, sgo: b => { pre = { t: S.trip.id, on: !!b.dataset.v }; go('#money/all'); }, stab: (b, r) => { pre.on = !!b.dataset.v; r(1); scrollTo(0, 0); }, sp: () => form(blank()),
   spend: b => { const s = S.spends.find(x => x.id === b.dataset.id); if (s) lock() ? look(s) : form(s); },
   pickc: b => pick(b.closest('form'), b.dataset.n, b.dataset.v),
   curt: b => { const f = b.closest('form'); pick(f, 'cur', f.cur.value === 'KRW' ? cur() : 'KRW'); },
@@ -171,7 +217,7 @@ export const acts = {
   unfin: (b, r) => commit(['moves'], () => { S.moves = S.moves.filter(m => m.kind !== 'fin'); }, '정산을 다시 열었습니다', r),
   fee: () => moves('fee'), ex: () => moves('ex'), settle, table: () => go('#money/settle'),
   mvdel: (b, r) => commit(['moves'], () => { S.moves = S.moves.filter(m => m.id !== b.dataset.id); }, '지웠습니다', r),
-  sendSettle: async () => { const s = M.settle(S.trip, S.spends, S.moves), t = `[${S.trip.name}] 정산\n` + (way() === 'club' && (fin() || pays().length) ? [...payBy().map(p => `${who(p.id)}: ${p.sum} 받음`), `${fin() ? '남겨 둔' : '남은'} 공금: 통장 ${W(M.bank(S.spends, S.moves))}${cur() === 'KRW' ? ', 현금' : ' +'} ${F(M.cash(S.spends, S.moves))}`].join('\n') : way() === 'homes' ? (h => h.pays.map(p => `${homeName(h.rows.find(r => r.no === p.from))}에서 ${homeName(h.rows.find(r => r.no === p.to))}로 ${W(p.krw)}`).join('\n') || '주고받을 돈이 없습니다')(M.settleHomes(S.trip, s)) : (s.left < 0 ? '' : '남은 돈을 나눈다면\n') + s.rows.map(r => `${who(r.id)}: ${r.get < 0 ? '더 낼 돈 ' : ''}${W(Math.abs(r.get))}`).join('\n')); try { if (navigator.share) await navigator.share({ text: t }); else { await navigator.clipboard.writeText(t); toast('복사했습니다. 카톡에 붙여 넣으세요.'); } } catch (e) { if (e.name !== 'AbortError') toast('보내지 못했습니다'); } }
+  sendSettle: async () => { const s = calcAll(), t = `[${S.trip.name}] 정산\n` + (way() === 'club' && (fin() || pays().length) ? [...payBy().map(p => `${who(p.id)}: ${p.sum} 받음`), `${fin() ? '남겨 둔' : '남은'} 공금: 통장 ${W(M.bank(S.spends, S.moves))}${cur() === 'KRW' ? ', 현금' : ' +'} ${F(M.cash(S.spends, S.moves))}`].join('\n') : way() === 'homes' ? (h => h.pays.map(p => `${homeName(h.rows.find(r => r.no === p.from))}에서 ${homeName(h.rows.find(r => r.no === p.to))}로 ${W(p.krw)}`).join('\n') || '주고받을 돈이 없습니다')(M.settleHomes(S.trip, s)) : (s.left < 0 ? '' : '남은 돈을 나눈다면\n') + s.rows.map(r => `${who(r.id)}: ${r.get < 0 ? '더 낼 돈 ' : ''}${W(Math.abs(r.get))}`).join('\n')); try { if (navigator.share) await navigator.share({ text: t }); else { await navigator.clipboard.writeText(t); toast('복사했습니다. 카톡에 붙여 넣으세요.'); } } catch (e) { if (e.name !== 'AbortError') toast('보내지 못했습니다'); } }
 };
 export const forms = {
   spend: (f, r) => {
