@@ -82,9 +82,9 @@ ${stopRows(st, none, wide)}`;
 function detail(id) {
   const i = find(id), L = lock();
   sheet(`${hero(i)}<h3>${esc(title(i))}</h3><dl><dt>시각</dt><dd class="num">${T.dnum(i.date)}일 ${esc(i.time || '미정')}${i.end ? '부터 ' + esc(i.end) : ''}</dd>${under(i) ? `<dt>${title(i) === i.title ? '장소' : '할 일'}</dt><dd>${esc(under(i))}</dd>` : ''}${i.memo ? `<dt class="mt">메모</dt><dd class="mm">${memoHtml(i.memo)}</dd>` : ''}</dl>
-<div class="btns ${i.v || i.phone ? (i.v && i.phone ? 'three' : '') : ''}">${i.v ? `<button class="btn" data-a="vgo" data-id="${i.v}">바우처</button>` : ''}${i.place ? `<a class="btn" ${out(P.dirUrl(i, S.trip))}>길찾기</a>` : ''}${i.phone ? `<a class="btn" ${telAttr(i.phone)}>전화</a>` : ''}${!L && !i.v && !i.phone ? `<button class="btn" data-a="swap" data-id="${id}">장소 ${i.place ? '바꾸기' : '정하기'}</button>` : ''}</div>
+<div class="btns ${i.v || i.phone ? (i.v && i.phone ? 'three' : '') : ''}">${i.v ? `<button class="btn" data-a="vgo" data-id="${i.v}">${I('tic')}바우처</button>` : ''}${i.place ? `<a class="btn" ${out(P.dirUrl(i, S.trip))}>${I('way')}길찾기</a>` : ''}${i.phone ? `<a class="btn" ${telAttr(i.phone)}>${I('tel')}전화</a>` : ''}${!L && !i.v && !i.phone ? `<button class="btn" data-a="swap" data-id="${id}">${I('swap')}장소 ${i.place ? '바꾸기' : '정하기'}</button>` : ''}</div>
 ${L || i.fixed || T.mins(i.time) === null ? '' : `<p class="f">시각 옮기기</p><div class="chips g2">${[[-30, '30분 당기기'], [10, '10분 늦추기'], [30, '30분 늦추기'], [60, '1시간 늦추기']].map(([n, t]) => `<button data-a="late" data-id="${id}" data-n="${n}">${t}</button>`).join('')}</div>`}
-${L ? '' : `<div class="btns" style="margin-top:18px">${i.v || i.phone ? `<button class="btn" data-a="swap" data-id="${id}">장소 바꾸기</button>` : ''}<button class="btn"${i.v || i.phone ? '' : ' style="grid-column:1/-1"'} data-a="edit" data-id="${id}">고치기</button></div><button class="btn r" data-a="del" data-id="${id}">일정 지우기</button>`}`);
+${L ? '' : `<div class="btns" style="margin-top:18px">${i.v || i.phone ? `<button class="btn" data-a="swap" data-id="${id}">${I('swap')}장소 바꾸기</button>` : ''}<button class="btn"${i.v || i.phone ? '' : ' style="grid-column:1/-1"'} data-a="edit" data-id="${id}">${I('pen')}고치기</button></div><button class="btn r" data-a="del" data-id="${id}">일정 지우기</button>`}`);
   fillHero();
 }
 function late(id, n) {
@@ -132,7 +132,7 @@ ${w.err ? `<p class="warn">${esc(w.err)}</p>` : !r ? '<div class="wait"><i class
 function pickSheet(pid) {
   const w = nr, i = find(w.id), p = [...w.r.open, ...w.r.shut].find(x => x.id === pid); if (!p) return;
   sheet(`<h3>${esc(p.name)}</h3>${p.o && !p.o.on ? `<p class="warn">${T.clockOf(w.when, P.tzOf(i, S.trip))}에는 문을 열지 않습니다.</p>` : ''}<dl>${p.raw ? `<dt>현지 이름</dt><dd>${esc(p.raw)}</dd>` : ''}${p.what ? `<dt>종류</dt><dd>${esc(p.what)}</dd>` : ''}${inn() ? '' : `<dt>영업</dt><dd>${esc(N.openTxt(p.o))}</dd>`}<dt>거리</dt><dd class="num">${w.at.name ? `${esc(w.at.name)}에서 ` : '지금 계신 곳에서 '}${N.far(p.km)}</dd>${p.r ? `<dt>별점</dt><dd class="num">${p.r.toFixed(1)} (${p.n.toLocaleString()}명)</dd>` : ''}</dl><p class="gm" translate="no">Google Maps</p>
-<div class="btns"${p.tel ? '' : ' style="grid-template-columns:1fr"'}><a class="btn" ${out(p.url || P.nearUrl(p.name, p))}>사진과 후기</a>${p.tel ? `<a class="btn" ${telAttr(p.tel)}>전화</a>` : ''}</div><button class="btn p" style="margin:10px 0" data-a="nput" data-p="${esc(p.id)}">이 장소로 ${i.place ? '바꾸기' : '정하기'}</button><button class="btn" data-a="nback">목록으로</button>`);
+<div class="btns"${p.tel ? '' : ' style="grid-template-columns:1fr"'}><a class="btn" ${out(p.url || P.nearUrl(p.name, p))}>사진과 후기</a>${p.tel ? `<a class="btn" ${telAttr(p.tel)}>${I('tel')}전화</a>` : ''}</div><button class="btn p" style="margin:10px 0" data-a="nput" data-p="${esc(p.id)}">이 장소로 ${i.place ? '바꾸기' : '정하기'}</button><button class="btn" data-a="nback">목록으로</button>`);
 }
 const KIND = [['meal', '식사'], ['massage', '마사지'], ['shop', '쇼핑'], ['golf', '골프'], ['move', '이동'], ['etc', '그 밖']];
 function edit(id) {

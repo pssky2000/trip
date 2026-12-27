@@ -218,3 +218,11 @@ dl .mt{grid-column:1/-1;border-bottom:0;min-height:0;padding:12px 0 4px}dl .mm{g
 #sheetIn .key{padding:0 16px}
 .key small.num{font-size:15px;color:var(--sub);font-weight:600}.key small+span.num{margin-left:0;min-width:7.4em;text-align:right}
 .ring{display:block;width:210px;height:210px;margin:18px auto 12px}.ring text{font-size:16px;font-weight:750;text-anchor:middle;dominant-baseline:central}.ring .mid1{font-size:15px;font-weight:600;fill:var(--sub)}
+[aria-busy=true]{opacity:.6}
+#sheetIn .today>.row small{font-size:15px;color:var(--sub);white-space:nowrap}
+/* [닫기]는 회색 바탕: 하는 일 단추(흰 바탕+테두리)와 헷갈리지 않게 물러나 보인다 */
+#sheetIn>.x{position:relative;z-index:0;min-height:54px;margin-top:18px;color:#554d63}
+#sheetIn>.x::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:14px;background:#efedf1;pointer-events:none}
+#sheetIn>.x:active::before{background:#e2dfe6}
+#sheetIn .btn>.i{width:21px;height:21px;flex:none}.btns.three .btn{padding-inline:4px;gap:5px}
+@media(min-width:640px) and (min-height:480px){#sheet{scroll-padding-bottom:88px}#sheetIn>.x{position:sticky;z-index:3;margin-top:14px;min-height:74px}#sheetIn>.x::before{inset:10px 20px}#sheetIn .savebar{bottom:75px}}
