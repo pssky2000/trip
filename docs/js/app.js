@@ -12,6 +12,7 @@ import * as money from './v-money.js';
 import * as vou from './v-voucher.js';
 import * as all from './v-all.js';
 import * as more from './v-more.js';
+import * as spot from './v-spots.js';
 import * as mail from './v-mail.js';
 import * as vsync from './v-sync.js';
 import * as vin from './v-in.js';
@@ -21,10 +22,10 @@ import { isMember, isChief, viewing, setAs, setOwn, canSee } from './me.js';
 const view = $('#view'), nav = $('#nav');
 const TABS = [['plan', 'cal', '일정'], ['voucher', 'tic', '바우처'], ['', 'plus', '넣기'], ['money', 'won', '경비'], ['all', 'all', '전체']];
 const VIEWS = { plan: plan.render, week: week.render, sos: sos.render, trips: trips.list, trip: trips.form, voucher: vou.render, money: money.render, cam: cam.render,
-  all: all.render, find: all.find, pack: all.pack, ppl: all.ppl, notes: all.notes, score: more.score, pics: more.pics, tel: more.tel, talk: more.talk, ride: more.move, mail: mail.render };
+  all: all.render, find: all.find, pack: all.pack, ppl: all.ppl, notes: all.notes, score: more.score, pics: more.pics, tel: more.tel, talk: more.talk, ride: more.move, spot: spot.render, mail: mail.render };
 const route = () => { const [k, sub] = (location.hash.slice(1) || 'plan').split('/'); return VIEWS[k] ? [k, sub] : ['plan']; };
 const drawNav = tab => { const n = S.rcps.filter(r => r.st !== 'read').length; nav.classList.toggle('m3', isMember()); const ab = $('#asbar'); ab.innerHTML = all.asBar(); ab.hidden = !ab.innerHTML; nav.innerHTML = TABS.filter(t => !isMember() || ['plan', 'voucher', 'all'].includes(t[0])).map(t => t[0] ? `<a href="#${t[0]}"${t[0] === tab ? ' aria-current="page"' : ''}>${I(t[1])}${t[2]}${t[0] === 'money' && n && !locked(S.trip, T.now()) ? `<i class="bdg" aria-label="확인할 영수증 ${n}장">${n}</i>` : ''}</a>` : `<button class="add" data-a="add"><span>${I(t[1])}</span>${t[2]}</button>`).join(''); };
-const SUBS = ['find', 'pack', 'ppl', 'notes', 'score', 'pics', 'tel', 'talk', 'ride'], CHIEF = ['trips', 'trip', 'mail'], NOMEM = [...CHIEF, 'money', 'cam', 'ppl', 'notes'];
+const SUBS = ['find', 'pack', 'ppl', 'notes', 'score', 'pics', 'tel', 'talk', 'ride', 'spot'], CHIEF = ['trips', 'trip', 'mail'], NOMEM = [...CHIEF, 'money', 'cam', 'ppl', 'notes', 'spot'];
 const COLS = ['.wide>.c1', '.wide>.c2'];
 function draw(keep) {
   if (!S.trip) return vin.msg(view, '볼 수 있는 여행이 없습니다', connected() ? '총무가 여행에 넣어 주면 여기에 나옵니다.' : ''); document.body.classList.remove('oncam');
@@ -41,7 +42,7 @@ function draw(keep) {
   if (keep) scrollTo(0, y);
 }
 const add = () => sheet(`<h3>무엇을 넣을까요?</h3><div class="big2"><button data-a="cam">${mi('rcp')}영수증 찍기</button><button data-a="sp">${mi('coin')}금액만 적기</button></div><button class="li" data-a="new">${mi('pin')}장소·일정</button>${[['tic', '예약·바우처', 'vnew'], ['pics', '사진', 'gopics'], ['memo', '불편한 점 메모', 'note']].map(x => `<button class="li" data-a="${x[2]}">${mi(x[0])}${x[1]}</button>`).join('')}`);
-const acts = { ...plan.acts, ...week.acts, ...sos.acts, ...trips.acts, ...cam.acts, ...money.acts, ...vou.acts, ...more.acts, ...all.acts, ...mail.acts, ...vsync.acts, ...inv.acts, add,
+const acts = { ...plan.acts, ...week.acts, ...sos.acts, ...trips.acts, ...cam.acts, ...money.acts, ...vou.acts, ...more.acts, ...spot.acts, ...all.acts, ...mail.acts, ...vsync.acts, ...inv.acts, add,
   fgo: async (b, r) => { const { t, k, id } = b.dataset; try { if (t !== S.trip.id) { await openTrip(t); r(1); toast(`여행을 바꿨습니다: ${S.trip.name}`); } acts[k]({ dataset: { id } }, r); } catch (e) { console.error(e); toast('열지 못했습니다. 다시 눌러 주세요.'); } }, cam: () => go('#cam'), gopics: () => go('#pics'), close: closeSheet, fakeTel: () => toast('예시 번호라서 걸지 않습니다'),
   reset: () => sheet('<h3>처음으로 되돌릴까요?</h3><p>바꾼 일정, 적은 돈, 새로 만든 여행이 모두 지워집니다.</p><button class="btn p" style="margin-top:14px" data-a="doReset">되돌리기</button>'),
   doReset: async () => { if (connected()) return void toast('연결을 끊은 뒤에 할 수 있습니다'); setAs(''); await replaceAll(demo(T.now())); await openTrip(G.cur); go('#plan'); toast('처음 상태로 되돌렸습니다'); } };

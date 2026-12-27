@@ -1,4 +1,4 @@
-// 시트와 파일로 보기: 사진은 사진 파일로, 영수증과 확인서는 PDF로, 표는 엑셀로 따로 받는다
+// 구글 시트와 파일로 보기: 사진은 사진 파일로, 영수증과 확인서는 PDF로, 표는 엑셀로 따로 받는다
 import { S, G, members, photo, pic, doc } from './store.js';
 import { tables } from './table.js';
 import { sellR, sellReady } from './v-money.js';
@@ -18,7 +18,7 @@ const list = () => [
 const row = (a, k, ic, t, u) => `<button class="ln kl" data-a="${a}"${k ? ` data-k="${k}"` : ''}><span class="kd">${mi(ic)}</span><span class="sp"><b>${t}</b><small class="num">${esc(u)}</small></span></button>`;
 // 둘은 성격이 다르다: 구글 시트는 인터넷에서 여는 늘 최신 표, 파일은 받은 때 그대로 폰에 남는 것
 const sec = (t, u, rows) => `<section class="today"><div class="row"><h2 class="sp">${t}</h2><small>${u}</small></div>${rows}</section>`;
-const menu = () => sheet(`<h3>시트와 파일로 보기</h3>${sec('인터넷에서 보기', '늘 최신 내용', row('tbl', '', 'list', '구글 시트', '앱에서 고치면 저절로 바뀝니다'))}${sec('파일로 내려받기', '받은 때 그대로', `<div id="svl">${list().map(x => row('svget', x[0], x[1], x[2], x[4])).join('')}${row('saveall', '', 'down', '모두 한 파일로', '여행 전체를 한 화면에서 쭉 보기')}</div>`)}`);
+const menu = () => sheet(`<h3>구글 시트와 파일로 보기</h3>${sec('인터넷에서 보기', '늘 최신 내용', row('tbl', '', 'list', '구글 시트', '앱에서 고치면 저절로 바뀝니다'))}${sec('파일로 내려받기', '받은 때 그대로', `<div id="svl">${list().map(x => row('svget', x[0], x[1], x[2], x[4])).join('')}${row('saveall', '', 'down', '모두 한 파일로', '여행 전체를 한 화면에서 쭉 보기')}</div>`)}`);
 
 // 그림 하나를 JPG로. 이미 JPG면 그대로 쓴다(화질이 줄지 않게)
 const jpg = (c, q = .88) => new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('그림')), 'image/jpeg', q));

@@ -148,7 +148,7 @@ dialog.phv{color:#fff;flex-direction:column;padding:calc(6px + env(safe-area-ins
 .spots{margin-top:8px}.spots .ln{border-bottom:1px solid var(--line);padding-block:10px;align-items:flex-start}.spots .ln .fix{padding-top:3px}.spots .opn{color:var(--key);font-weight:600}.gm{font:400 13px Roboto,sans-serif;color:#5e5e5e;text-align:right;padding-top:8px}
 /* 펼친 화면: 창이 길어도 [닫기]는 늘 아래에 보이고, 사진은 조금 낮게 */
 @media(min-width:640px) and (min-height:480px){#sheet{scroll-padding-bottom:70px}#sheetIn{padding-bottom:0}#sheetIn>.x{position:sticky;bottom:0;z-index:3;width:auto;min-width:calc(100% + 40px);margin:8px -20px 0;min-height:56px;background:#fff;border-top:1px solid var(--line)}#sheetIn .savebar{bottom:68px}.hs{height:min(300px,27dvh)}}
-/* 펼친 일정 화면: 왼쪽은 일정, 오른쪽은 지도를 가득 */
+/* 펼친 일정 화면: 왼쪽은 날짜와 지도를 가득, 오른쪽은 일정 */
 @media(min-width:640px){.wide .c1 .hd{margin-top:18px}.c1>.hd~:is(.ln,.more){padding-left:16px;padding-right:16px}.mapc:not(:has(.map)) .lg{display:block}}
 @media(min-width:640px) and (min-height:480px){#view>.wide>.c1>.days{top:-20px}.mapc:has(.map){display:flex;flex-direction:column}.mapc .map{flex:1;height:auto;min-height:260px;margin:12px 0 0}.mapc>*{flex-shrink:0}}
 /* 국내 지도(카카오맵)의 번호와 이름 */
@@ -229,3 +229,8 @@ dl .mt{grid-column:1/-1;border-bottom:0;min-height:0;padding:12px 0 4px}dl .mm{g
 .syo{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;font-size:15px;color:var(--sub)}.syo .ed{min-height:48px}
 #syre[hidden]{display:none}
 .dv{display:block}
+.spm{position:relative}.spm iframe{pointer-events:none}.spm .mk{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;box-shadow:0 0 0 2px #fff,0 2px 5px rgba(0,0,0,.35)}.spm .mk::after{content:"";position:absolute;inset:-7px}
+.spl>button.sp{display:flex;align-items:center;gap:12px;text-align:left;min-height:56px}.spl.on{background:var(--soft);border-radius:14px}
+#spm{margin:12px 0}#spm .map{height:min(46vh,380px)}.spls .spl{width:auto;margin:0 -8px;padding:4px 8px}.spl>button.sp{padding:4px 0}.spl .mini{padding:0 10px}
+@media(min-width:640px){
+.c1.mapc>.sec{margin:14px 0 0}.c2>.tk~.hd{margin-top:18px}/* 왼쪽 제목만큼 비워 오른쪽 제목 띠를 지역 단추와 같은 높이에 */.lvl{visibility:hidden}.lvl+.sec{margin:8px 0 0;min-height:48px;padding-block:0;display:flex;align-items:center}.spls{margin-top:8px}#spm{margin:0;flex:1;display:flex;flex-direction:column}#spm .map{flex:1;height:auto;min-height:260px}}
