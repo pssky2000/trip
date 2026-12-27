@@ -6,7 +6,7 @@ import { call } from './server.js';
 let kv, cfg = null, base = {}, timer = 0, running = null, again = false, tell = () => {}, wait = 0;
 export const info = { state: 'off', left: 0, at: 0, big: 0 }; // off, ok, busy, offline, busyserver, cut
 export const connected = () => !!cfg;
-const mine = () => C.device(navigator);
+export const mine = () => C.device(navigator);
 export const api = (q, ms) => cfg ? call({ ...q, token: cfg.token }, ms) : Promise.reject(Object.assign(new Error('연결 안 됨'), { code: 'auth' }));
 const box = () => kv || (kv = new Promise((ok, no) => { const r = indexedDB.open('trip-sync', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => { kv = null; no(r.error); }; }));
 let mark = ''; // 다른 창이 밑본을 바꿨는지 알아보는 표시
