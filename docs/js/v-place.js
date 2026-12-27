@@ -6,6 +6,8 @@ import { isMember } from './me.js';
 import { I, esc, $, out } from './ui.js';
 const got = new Map(); let stop = false; // 이번에 앱을 켠 동안만 기억한다(구글 사진은 저장하지 않는다)
 const ids = () => { try { return JSON.parse(localStorage.gids || '{}'); } catch { return {}; } };
+// 사진을 찾을 때 알아 둔 구글 장소 번호
+export const gidOf = i => { if (i.gid) return i.gid; const v = askable(i) && ids()[keyOf(i)]; return typeof v === 'string' ? v : ''; };
 const keep = (k, v) => { try { const o = ids(); o[k] = v; localStorage.gids = JSON.stringify(o); } catch { /* 자리가 없으면 다음에 다시 찾는다 */ } };
 const DAY = 864e5, noPic = k => { const v = ids()[k]; return typeof v === 'number' && Date.now() - v < 30 * DAY; };
 

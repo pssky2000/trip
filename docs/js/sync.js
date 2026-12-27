@@ -29,18 +29,21 @@ export function now() {
 async function go() {
   set({ state: 'busy' });
   try {
-    await records(); const left = await files(); wait = 0; cfg.at = Date.now(); await put({ cfg }); set({ state: left ? 'busy' : 'ok', left, at: cfg.at });
+    await records(); const left = await files(); wait = 0; cfg.at = Date.now(); await put({ cfg }); set({ state: left ? 'busy' : 'ok', left, at: cfg.at }); if (!left && cfg.tidy !== 0) later();
   } catch (e) {
     if (e.code === 'auth') { cfg = null; await put({ cfg: null, base: null }); base = {}; return set({ state: 'cut' }); }
     console.warn('맞추기', e.message); set({ state: e.code ? 'busyserver' : 'offline' }); wait = Math.min(300000, (wait || 5000) * 2); soon(wait);
   }
 }
+// 드라이브의 여행별 폴더와 파일 이름은 조금 쉬었다가 서버가 나눈다. 안 되어도 기록에는 상관없어 다음에 다시 한다
+let tt = 0, tn = 0; const later = () => { if (tt || tn > 5) return; tt = setTimeout(async () => { const c = cfg, mark = c?.tidy; try { for (let n = 0; c && c === cfg && n < 30; n++) { if (held()) break; const r = await call({ a: 'tidy', token: c.token }, 60000); if (r.left) continue; if (c.tidy === mark && !r.bad) { c.tidy = 0; await put({ cfg: c }); } else tn++; break; } } catch (e) { tn++; console.warn('폴더 나누기', e.message); } finally { tt = 0; } }, 30000); };
+const dirty = () => { cfg.tidy = Date.now(); tn = 0; };
 async function records() {
   for (let n = 0; n < 60; n++) {
     const all = C.diff(base, C.toRecs(...(await DB.snapshot()).recs)), fit = all.filter(p => p.del || p.j.length <= 45000), push = []; let size = 0; info.big = all.length - fit.length;
     for (const p of fit) { size += (p.j?.length || 0) + 80; if (push.length && (size > 1.5e6 || push.length >= 400)) break; push.push(p); }
     set({ left: fit.length }); const r = await call({ a: 'sync', token: cfg.token, since: cfg.since || 0, push });
-    const nb = { ...base }; r.done.forEach(d => { nb[d.k] = { rev: d.rev, j: push.find(p => p.k === d.k).j || '' }; });
+    if (push.length) dirty(); const nb = { ...base }; r.done.forEach(d => { nb[d.k] = { rev: d.rev, j: push.find(p => p.k === d.k).j || '' }; });
     const changed = r.rows.length ? await DB.merge(r.rows, nb) : false; base = nb; cfg.since = r.rev; await put({ base, cfg }); if (changed || r.rows.some(x => C.isFile(x.k))) tell(true);
     if (!r.more && fit.length <= push.length && r.done.length === push.length) return;
   }
@@ -50,7 +53,7 @@ async function files() {
   const s = await DB.snapshot(), use = C.filesOf(s.recs[2]), up = s.blobs.filter(k => use.has(k) && !base['file/' + k]?.j), gone = Object.keys(base).filter(k => C.isFile(k) && base[k].j && !use.has(k.slice(5)));
   let left = up.length; if (left) set({ left });
   // 작은 것부터 두 개씩
-  up.sort((a, b) => /\/thumb\//.test(b) - /\/thumb\//.test(a)); const next = async () => { for (let k; !held() && (k = up.shift());) { const f = await DB.blob(k); if (f) { const r = await call({ a: 'put', token: cfg.token, k, type: f.type || 'image/jpeg', b64: await b64(f) }, 180000); base['file/' + k] = { rev: r.rev, j: r.j }; await put({ base }); } set({ left: --left }); } };
+  up.sort((a, b) => /\/thumb\//.test(b) - /\/thumb\//.test(a)); const next = async () => { for (let k; !held() && (k = up.shift());) { const f = await DB.blob(k); if (f) { const r = await call({ a: 'put', token: cfg.token, k, type: f.type || 'image/jpeg', b64: await b64(f) }, 180000); base['file/' + k] = { rev: r.rev, j: r.j }; dirty(); await put({ base, cfg }); } set({ left: --left }); } };
   await Promise.all([next(), next()]);
   for (const k of gone) { const r = await call({ a: 'drop', token: cfg.token, k: k.slice(5) }); base[k] = { rev: r.rev, j: '' }; await put({ base }); }
   return left;

@@ -7,9 +7,9 @@ import { isMember, isChief } from './me.js';
 import { bar, dayBar } from './v-trips.js';
 import * as N from './near.js';
 import * as K from './v-kmap.js';
-import { hero, fillHero, hgo } from './v-place.js';
+import { hero, fillHero, hgo, gidOf } from './v-place.js';
 import { api, connected } from './sync.js';
-import { I, esc, $, sheet, closeSheet, sheetOpen, toast, telAttr, out, send } from './ui.js';
+import { I, esc, $, sheet, closeSheet, sheetOpen, toast, telAttr, out, send, mi } from './ui.js';
 let day = null, mode = 'list', showPast = false;
 const find = id => S.items.find(i => i.id === id);
 const today = () => T.dayOf(T.now(), S.trip.tz);
@@ -19,7 +19,11 @@ let of = ''; // 보고 있던 여행. 여행이 바뀌면 날짜를 새로 고�
 function days() { const a = []; for (let d = S.trip.from; d <= S.trip.to; d = T.addDay(d, 1)) a.push(d); return a; }
 const title = i => ['move', 'flight', 'hotel', 'rest'].includes(i.type) || !i.place ? i.title : i.place;
 const under = i => title(i) === i.title ? i.place : i.title;
-const row = (i, past) => `<button class="ln${past ? ' past' : ''}" data-a="item" data-id="${i.id}"><span class="tm num">${esc(i.time || '미정')}</span><span class="sp"><b>${esc(title(i))}</b><small>${esc(under(i))}</small></span></button>`;
+let nums = {}, spot = 0; // 일정 → 지도에 들르는 순서, 지도에서 크게 보는 곳(0이면 전체 길)
+const canSpot = st => navigator.onLine && (!st.every(kr) || K.ready());
+const num = i => { const n = nums[i.id]; return n ? `<span class="mk${n === spot ? ' on' : ''}">${n}</span>` : ''; };
+const numb = i => { const n = nums[i.id]; return !n ? '' : nums.go ? `<button class="mkb" data-a="spot" data-n="${n}" aria-pressed="${n === spot}" aria-label="${n}번 ${esc(i.place || i.title)}, 지도에서 보기">${num(i)}</button>` : `<span class="mkb">${num(i)}</span>`; };
+const row = (i, past) => `<div class="lnr${i.id === shown ? ' nxt' : ''}"><button class="ln${past ? ' past' : ''}" data-a="item" data-id="${i.id}"><span class="tm num">${esc(i.time || '미정')}</span><span class="sp"><b>${esc(title(i))}</b><small>${esc(under(i))}</small></span></button>${past ? '' : numb(i)}</div>`;
 
 // 카드는 장소를 가장 크게, 그 위에 할 일과 시각. 남은 시간은 오른쪽 위에 작게(오늘과 내일만)
 const leftTxt = i => { const l = P.at(i, S.trip) - T.now(), d = i.date === today() ? '' : i.date === T.addDay(today(), 1) ? '내일' : `${T.mnum(i.date)}월 ${T.dnum(i.date)}일`; return d || (l <= 0 ? '지금 시작' : T.span(l) + ' 남음'); };
@@ -47,28 +51,30 @@ export function render(v) {
   shown = nx?.id || null;
   const hero = nx || (day > td ? list.find(i => i.type === 'golf') || list.find(i => i.type !== 'rest') : null);
   const past = isT ? list.filter(i => i !== nx && P.at(i, S.trip) !== null && P.at(i, S.trip) <= t) : [];
-  const rest = list.filter(i => !past.includes(i) && i !== (isT ? nx : null));
-  const todo = list.filter(i => !past.includes(i)); // 지도: 남은 곳만, 다 끝났으면 하루 전체
+  const rest = list.filter(i => !past.includes(i)); // 카드에 나온 일정도 목록에 그대로 둔다(빠지면 없어진 것처럼 보인다)
+  const todo = rest; // 지도: 남은 곳만, 다 끝났으면 하루 전체
   const wide = matchMedia('(min-width:640px)').matches, mp = mode === 'map' || wide;
-  const ls = (past.length ? `<button class="more" data-a="past">지난 일정 ${past.length}개 ${showPast ? '접기' : '보기'}</button>${showPast ? past.map(i => row(i, 1)).join('') : ''}` : '') + (rest.map(i => row(i)).join('') || (list.length ? `<p class="blank">${nx ? '위 일정이 오늘 마지막입니다.' : '오늘 남은 일정이 없습니다.'}</p>` : '<p class="blank">아직 일정이 없습니다.</p>')) + (L ? '' : `<button class="more" data-a="new">일정 넣기${I('plus')}</button>${list.length ? `<button class="more" data-a="daysend">카톡으로 보내기${I('r')}</button>` : ''}`);
+  const onMap = P.stops(todo).length ? todo : list, sts = P.stops(onMap); nums = {}; if (sts.length > 1) sts.forEach((s, n) => s.ids.forEach(id => { nums[id] = n + 1; })); nums.go = canSpot(sts); if (spot > sts.length || !nums.go || sts.length < 2) spot = 0;
+  const ls = (past.length ? `<button class="more" data-a="past">지난 일정 ${past.length}개 ${showPast ? '접기' : '보기'}</button>${showPast ? past.map(i => row(i, 1)).join('') : ''}` : '') + (rest.map(i => row(i)).join('') || (list.length ? '<p class="blank">오늘 남은 일정이 없습니다.</p>' : '<p class="blank">아직 일정이 없습니다.</p>')) + (L ? '' : `<div class="todo2"><button data-a="new">${mi('pin')}<span class="sp"><b>일정 넣기</b><small>갈 곳이나 할 일을 더합니다</small></span>${I('r')}</button>${list.length ? `<button data-a="daysend">${mi('send')}<span class="sp"><b>${isT ? '오늘' : T.dnum(day) + '일'} 일정 카톡 보내기</b><small>하루 일정을 글로 보냅니다</small></span>${I('r')}</button>` : ''}</div>`);
   v.innerHTML = `<div class="wide"><div class="c1">${bar()}<h1 class="hid">${T.mnum(day)}월 ${T.dnum(day)}일 일정</h1>
 ${dayBar(ds, day, td, 'day')}
-${old ? `<div class="oldb"><span class="sp">${L ? '지난 여행이라 보기만 됩니다.' : '지난 여행을 고치는 중입니다.'}</span>${isChief() ? `<button data-a="${L ? 'unlock' : 'relock'}">${L ? '잠금 풀기' : '잠그기'}</button>` : ''}</div>` : ''}${hero ? ticket(hero, !!nx) : ''}${wide ? '' : '</div><div class="c2">'}<div class="hd"><h2>${day < td && !old ? '지난 일정' : !isT ? '이날 일정' : rest.length || nx ? '그다음' : '오늘 일정'}</h2><div class="seg"><button data-a="mode" data-m="list" aria-pressed="${mode === 'list'}">목록</button><button data-a="mode" data-m="map" aria-pressed="${mode === 'map'}">지도</button></div></div>
-${wide ? `${ls}</div><div class="c2 mapc"><h2 class="sec">${!isT ? '이날 들르는 곳' : P.stops(todo).length ? '오늘 남은 곳' : '오늘 들른 곳'}</h2>` : ''}${mp ? mapHtml(P.stops(todo).length ? todo : list) : ''}${mode === 'list' && !wide ? ls : ''}</div></div>`; // 펼친 화면은 왼쪽이 일정 모두, 오른쪽이 지도
-  if (mp) { const st = P.stops(P.stops(todo).length ? todo : list); if (st.length && st.every(kr)) { const again = () => { if (v.isConnected && location.hash.startsWith('#plan') || !location.hash) render(v); }; if (K.ready()) K.draw(st, again); K.ask(again); } }
+${old ? `<div class="oldb"><span class="sp">${L ? '지난 여행이라 보기만 됩니다.' : '지난 여행을 고치는 중입니다.'}</span>${isChief() ? `<button data-a="${L ? 'unlock' : 'relock'}">${L ? '잠금 풀기' : '잠그기'}</button>` : ''}</div>` : ''}${hero ? ticket(hero, !!nx) : ''}${wide ? '' : '</div><div class="c2">'}<div class="hd"><h2>${day < td && !old ? '지난 일정' : !isT ? '이날 일정' : '오늘 일정'}</h2><div class="seg"><button data-a="mode" data-m="list" aria-pressed="${mode === 'list'}">목록</button><button data-a="mode" data-m="map" aria-pressed="${mode === 'map'}">지도</button></div></div>
+${wide ? `${ls}</div><div class="c2 mapc"><h2 class="sec">${!isT ? '이날 들르는 곳' : P.stops(todo).length ? '오늘 남은 곳' : '오늘 들른 곳'}</h2>` : ''}${mp ? mapHtml(onMap, wide) : ''}${wide ? '' : ls}</div></div>`; // 펼친 화면은 왼쪽이 일정 모두, 오른쪽이 지도
+  if (mp) { const st = sts; if (st.length && st.every(kr)) { const again = () => { if (v.isConnected && location.hash.startsWith('#plan') || !location.hash) render(v); }; if (K.ready()) K.draw(st, again, spot); K.ask(again); } }
   $('.days [aria-pressed=true]', v)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
-const stopRows = (st, none) => `<div class="lg">${st.map((s, n) => `<button class="ln" data-a="item" data-id="${s.ids[0]}"><span class="mk">${n + 1}</span><b class="sp">${esc(s.name)}</b><span class="fix num">${esc(s.time)}</span></button>`).join('')}</div>${none ? `<p class="tip">위치를 모르는 ${none}곳은 지도에 나오지 않습니다.</p>` : ''}`;
-function mapHtml(list) {
-  const st = P.stops(list), none = new Set(list.filter(i => i.place && !i.lat).map(i => i.place)).size;
+const stopRows = (st, none, wide) => `${wide ? `<div class="lg">${st.map((s, n) => `<button class="ln" data-a="item" data-id="${s.ids[0]}"><span class="mk">${n + 1}</span><b class="sp">${esc(s.name)}</b><span class="fix num">${esc(s.time)}</span></button>`).join('')}</div>` : ''}${none ? `<p class="tip">위치를 모르는 ${none}곳은 지도에 나오지 않습니다.</p>` : ''}`;
+const pill = st => spot ? `<div class="pill"><b>${spot}. ${esc(st[spot - 1].name)}</b><button data-a="spot" data-n="0">전체 길 보기</button></div>` : '';
+function mapHtml(list, wide) {
+  const st = P.stops(list).map(s => ({ ...s, gid: s.gid || gidOf(find(s.ids[0])) })), none = new Set(list.filter(i => i.place && !i.lat).map(i => i.place)).size;
   if (!st.length) return '<p class="tip">위치를 아는 일정이 없어 지도는 없습니다.</p>';
   // 네이버지도는 열쇠 없이 앱 안에 끼워 넣을 수 없어 단추로 연다
-  if (st.every(kr)) { const u = P.naverRoute(st), m = K.ready(); return `${m ? '<div class="map" id="kmap"><p class="sub">지도를 여는 중입니다</p></div>' : ''}${u ? `<a class="btn${m ? '' : ' p'}" style="margin:10px 0" ${out(u)}>${st.length > 1 ? '네이버지도에서 동선 보기' : '네이버지도에서 보기'}</a>` : ''}${stopRows(st, none)}`; }
+  if (st.every(kr)) { const u = P.naverRoute(st), m = K.ready(); return `${m ? '<div class="map" id="kmap"><p class="sub">지도를 여는 중입니다</p></div>' + pill(st) : ''}${u ? `<a class="btn${m ? '' : ' p'}" style="margin:10px 0" ${out(u)}>${st.length > 1 ? '네이버지도에서 동선 보기' : '네이버지도에서 보기'}</a>` : ''}${stopRows(st, none, wide)}`; }
   if (!navigator.onLine) return '<div class="map"><p class="sub">인터넷이 연결되지 않아 지도를 볼 수 없습니다.</p></div>';
-  return `<div class="map"><iframe src="${esc(P.embedUrl(st))}" title="구글 지도, 이날 들르는 곳" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div>
+  return `<div class="map"><iframe src="${esc(P.embedUrl(spot ? [st[spot - 1]] : st))}" title="구글 지도, 이날 들르는 곳" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div>${pill(st)}
 <a class="btn" style="margin:10px 0" ${out(P.routeUrl(list))}>구글 지도 앱에서 보기</a>
-${stopRows(st, none)}`;
+${stopRows(st, none, wide)}`;
 }
 
 function detail(id) {
@@ -112,13 +118,13 @@ async function look() {
   if (live()) nearSheet();
 }
 const inn = () => find(nr.id).type === 'hotel';
-const spot = p => `<button class="ln" data-a="npick" data-p="${esc(p.id)}"><span class="sp"><b>${esc(p.name)}</b><small>${[p.what, p.r ? `별점 ${p.r.toFixed(1)}` : ''].filter(Boolean).map(esc).join(', ')}</small>${inn() ? '' : `<small class="${p.o?.on ? 'opn' : ''}">${esc(N.openTxt(p.o))}</small>`}</span><span class="fix num">${N.far(p.km)}</span></button>`;
+const spotRow = p => `<button class="ln" data-a="npick" data-p="${esc(p.id)}"><span class="sp"><b>${esc(p.name)}</b><small>${[p.what, p.r ? `별점 ${p.r.toFixed(1)}` : ''].filter(Boolean).map(esc).join(', ')}</small>${inn() ? '' : `<small class="${p.o?.on ? 'opn' : ''}">${esc(N.openTxt(p.o))}</small>`}</span><span class="fix num">${N.far(p.km)}</span></button>`;
 function nearSheet() {
   const w = nr, i = find(w.id), nm = N.nameOf(i.type), r = w.r, b = w.at || w.base, tz = P.tzOf(i, S.trip);
   sheet(`<h3 id="near">근처 ${nm}</h3><p class="sub">${r && !inn() ? `${T.clockOf(w.when, tz)}에 문 여는 곳부터` : `${esc(i.time)} ${esc(title(i))}`}</p>
 ${w.base ? `<div class="chips two"><button data-a="nbase" aria-pressed="${!w.me}"><span class="ell">${esc(w.base.name)}</span></button><button data-a="nbase" data-me="1" aria-pressed="${w.me}">지금 내 위치</button></div>` : ''}
 ${N.kindOf(i.type) === 'meal' ? `<div class="chips four">${N.foods(S.trip.country).map(([k, t]) => `<button data-a="nsub" data-k="${k}" aria-pressed="${w.sub === k}">${t}</button>`).join('')}</div>` : ''}
-${w.err ? `<p class="warn">${esc(w.err)}</p>` : !r ? '<div class="wait"><i class="spin"></i><b>찾는 중입니다</b></div>' : `<div class="spots">${r.open.map(spot).join('') || '<p class="blank">그 시각에 문 여는 곳을 찾지 못했습니다.</p>'}${r.shut.length ? `<button class="more" data-a="nmore">그 시각에 닫는 곳 ${r.shut.length}개 ${w.more ? '접기' : '보기'}</button>${w.more ? r.shut.map(spot).join('') : ''}` : ''}</div><p class="gm" translate="no">Google Maps</p>`}
+${w.err ? `<p class="warn">${esc(w.err)}</p>` : !r ? '<div class="wait"><i class="spin"></i><b>찾는 중입니다</b></div>' : `<div class="spots">${r.open.map(spotRow).join('') || '<p class="blank">그 시각에 문 여는 곳을 찾지 못했습니다.</p>'}${r.shut.length ? `<button class="more" data-a="nmore">그 시각에 닫는 곳 ${r.shut.length}개 ${w.more ? '접기' : '보기'}</button>${w.more ? r.shut.map(spotRow).join('') : ''}` : ''}</div><p class="gm" translate="no">Google Maps</p>`}
 <div class="btns" style="margin-top:14px"><a class="btn" ${out(P.nearUrl(nm, b, S.trip.city || S.trip.country, kr(b || w)))}>${P.mapName(kr(b || w))}</a><button class="btn" data-a="swap" data-id="${w.id}">직접 적기</button></div>`);
 }
 function pickSheet(pid) {
@@ -144,7 +150,9 @@ function setPlace(i, raw) {
   const p = P.readPlace(raw); i.place = p.name || (p.url ? '지도에서 고른 곳' : ''); i.url = p.url; i.lat = p.lat ?? null; i.lng = p.lng ?? null; i.gid = '';
 }
 export const acts = {
-  day: (b, r) => { day = b.dataset.d; showPast = false; r(false); scrollTo(0, 0); }, mode: (b, r) => { mode = b.dataset.m; r(); }, past: (b, r) => { showPast = !showPast; r(); },
+  day: (b, r) => { day = b.dataset.d; showPast = false; spot = 0; r(false); scrollTo(0, 0); }, mode: (b, r) => { mode = b.dataset.m; spot = 0; r(); },
+  // 번호를 누르면 지도에서 그곳만 크게. 목록을 보고 있었으면 지도를 펴고 그리로 올린다
+  spot: (b, r) => { const n = +b.dataset.n; spot = n === spot ? 0 : n; mode = 'map'; r(); if (!matchMedia('(min-width:640px)').matches) $('.hd')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, past: (b, r) => { showPast = !showPast; r(); },
   daysend: () => send(P.dayText(S.trip.name, `${T.mnum(day)}월 ${T.dnum(day)}일 ${T.wday(day)}요일`, P.dayItems(S.items, day))),
   item: b => detail(b.dataset.id), hgo, swap: b => swap(b.dataset.id), edit: b => edit(b.dataset.id), new: () => edit(), late: b => late(b.dataset.id, +b.dataset.n),
   kind: b => { b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('[name=type]', b.form || b.closest('form')).value = b.dataset.k; },

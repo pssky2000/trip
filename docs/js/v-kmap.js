@@ -17,14 +17,14 @@ function load() {
   });
 }
 // st: 들르는 곳(순서대로). 누르면 그 일정의 자세히 창
-export async function draw(st, redraw) {
+export async function draw(st, redraw, spot = 0) {
   const el = $('#kmap'); if (!el) return;
   try {
     const K = await load(); if (!el.isConnected) return;
-    const pts = st.map(s => new K.LatLng(s.lat, s.lng)), map = new K.Map(el, { center: pts[0], level: 4 }); el.classList.add('on');
-    if (pts.length > 1) new K.Polyline({ map, path: pts, strokeWeight: 4, strokeColor: '#58308f', strokeOpacity: .75, strokeStyle: 'shortdash' });
-    st.forEach((s, n) => { const b = document.createElement('button'); b.className = 'kpin'; b.dataset.a = 'item'; b.dataset.id = s.ids[0]; b.innerHTML = `<i>${n + 1}</i><b></b>`; b.lastChild.textContent = s.name; new K.CustomOverlay({ map, position: pts[n], content: b, yAnchor: 1.15, clickable: true, zIndex: 9 - n }); });
-    const fit = () => { map.relayout(); if (pts.length > 1) { const w = new K.LatLngBounds(); pts.forEach(p => w.extend(p)); map.setBounds(w, 70, 50, 40, 50); } else map.setCenter(pts[0]); };
+    const pts = st.map(s => new K.LatLng(s.lat, s.lng)), map = new K.Map(el, { center: pts[0], level: 4 }); map.setMapTypeId(K.MapTypeId.HYBRID); map.addControl(new K.MapTypeControl(), K.ControlPosition.TOPRIGHT); el.classList.add('on'); // 위성사진 먼저, 오른쪽 위에서 지도로 바꾼다
+    if (pts.length > 1) new K.Polyline({ map, path: pts, strokeWeight: 4, strokeColor: '#ffd23f', strokeOpacity: .95, strokeStyle: 'shortdash' });
+    st.forEach((s, n) => { const b = document.createElement('button'); b.className = 'kpin'; b.dataset.a = 'item'; b.dataset.id = s.ids[0]; b.innerHTML = `<i>${n + 1}</i><b></b>`; b.lastChild.textContent = s.name; new K.CustomOverlay({ map, position: pts[n], content: b, yAnchor: 1.15, clickable: true, zIndex: n + 1 === spot ? 20 : 9 - n }); });
+    const fit = () => { map.relayout(); if (spot) { map.setLevel(3); map.setCenter(pts[spot - 1]); } else if (pts.length > 1) { const w = new K.LatLngBounds(); pts.forEach(p => w.extend(p)); map.setBounds(w, 70, 50, 40, 50); } else map.setCenter(pts[0]); };
     fit(); let w = el.clientWidth, h = el.clientHeight; new ResizeObserver(() => { if (el.isConnected && (el.clientWidth !== w || el.clientHeight !== h)) { w = el.clientWidth; h = el.clientHeight; fit(); } }).observe(el);
   } catch (e) { console.warn('카카오맵', e.message); dead = true; if (el.isConnected) redraw(); }
 }

@@ -54,15 +54,21 @@ export function routeUrl(list) {
 // 앱 안에 넣는 구글 지도(키 없이, 한글). 지금 태국 앱에서 쓰던 주소 방식을 옮김. 좌표로 넣어서 지도에는 구글이 아는 가까운 가게 이름이 나올 수 있다
 export function stops(list) {
   const o = [], all = list.filter(i => i.lat), away = all.filter(i => !i.home); // 우리나라 공항은 그곳만 있는 날에만
-  (away.length ? away : all).forEach(i => { const p = o.at(-1); if (p && Math.abs(p.lat - i.lat) < 1e-4 && Math.abs(p.lng - i.lng) < 1e-4) p.ids.push(i.id); else o.push({ lat: i.lat, lng: i.lng, name: i.place, time: i.time, ids: [i.id] }); });
+  (away.length ? away : all).forEach(i => { const p = o.at(-1); if (p && Math.abs(p.lat - i.lat) < 1e-4 && Math.abs(p.lng - i.lng) < 1e-4) p.ids.push(i.id); else o.push({ lat: i.lat, lng: i.lng, name: i.place, time: i.time, ids: [i.id], gid: i.gid || '' }); });
   return o.slice(0, 10);
 }
+// 구글 장소 번호(ChIJ…)에서 지도 주소에 쓰는 번호를 꺼낸다. 이것이 있으면 지도에 우리가 적은 이름이 나온다
+export function ftid(gid) {
+  try { const b = Uint8Array.from(atob(gid.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); if (b.length !== 20 || b[0] !== 10 || b[1] !== 18 || b[2] !== 9 || b[11] !== 17) return '';
+    const h = n => '0x' + BigInt('0x' + [...b.slice(n, n + 8)].reverse().map(x => x.toString(16).padStart(2, '0')).join('')).toString(16); return h(3) + ':' + h(12); } catch { return ''; }
+}
+// 위성사진(!5e1) 위에 길과 이름
 export function embedUrl(st) {
   const e = 'https://www.google.com/maps/embed?origin=mfe&pb=', ko = '!3m1!1sko!5m1!1sko';
   if (!st.length) return '';
-  if (st.length === 1) return `${e}!1m3!2m1!1s${st[0].lat},${st[0].lng}!6i15${ko}`;
-  const n = st.length * 4;
-  return `${e}!1m${n + 1}!4m${n}${st.map(p => `!4m3!3m2!1d${p.lat}!2d${p.lng}`).join('')}${ko}`;
+  if (st.length === 1) return `${e}!1m4!2m1!1s${st[0].lat},${st[0].lng}!6i15!5e1${ko}`;
+  const w = st.map(p => { const f = ftid(p.gid || ''); return f ? `!4m5!1s${f}!2s${q(p.name.replace(/!/g, ' '))}!3m2!1d${p.lat}!2d${p.lng}` : `!4m3!3m2!1d${p.lat}!2d${p.lng}`; }), n = w.join('').split('!').length - 1;
+  return `${e}!1m${n + 2}!4m${n}${w.join('')}!5e1${ko}`;
 }
 export const flightUrl = (from, to, date) => 'https://www.google.com/travel/flights?hl=ko&curr=KRW&q=' + q(`One way flights from ${from} to ${to} on ${date} for 1 adult`);
 // 전화 받는 시간인지. hours = {days:[1..5], from:'09:00', to:'17:00', tz}
