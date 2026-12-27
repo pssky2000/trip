@@ -1,6 +1,6 @@
 // 돈 계산(화면과 떨어진 순수 계산)
 // 쓴 돈 spends: {id, date, time, title, place, cat, amt, cur, krw, rate, payer:'pub'|'bank'|사람 id, gift, parts:[], rcp}
-//   krw = 카드로 실제 빠져나간 원화(알 때만), rate = 적을 때의 환율(기록용), parts가 비면 그날 있던 사람 모두
+//   card = 개인 카드로 냄(혼자·우리 집 여행은 payer가 'card'), krw = 카드로 실제 빠져나간 원화(알 때만), rate = 적을 때의 환율(기록용), parts가 비면 그날 있던 사람 모두
 // 드나든 돈 moves: {id, date, kind:'fee', who, krw} 회비   {id, date, kind:'ex', krw, amt, who?} 환전. who가 있으면 그 사람 개인 돈으로 바꿔 공금에 넣은 것(통장은 그대로)
 //   {id, date, kind:'in', krw, memo} 이자처럼 통장에 들어온 그 밖의 돈   {id, date, kind:'pay', who, krw | amt, memo} 정산하고 돌려준 돈: krw면 통장, amt면 현금에서   {id:'fin', date, kind:'fin'} 정산을 마친 날
 export const CATS = ['식사', '술·음료', '골프', '교통', '마사지', '쇼핑', '팁', '용돈', '숙소·항공', '그 밖'];
@@ -19,6 +19,8 @@ export function rateOf(tr, moves) {
   return a > 0 ? sum(ex, m => m.krw) / a : tr.rate || null;
 }
 export const krwOf = (s, rate) => s.cur === 'KRW' ? s.amt : s.krw || (rate ? s.amt * rate : 0);
+// 현지 돈을 카드로 냈는데 빠져나간 원화를 아직 안 적은 것. 한턱낸 것은 정산에 안 들어가니 뺀다
+export const noKrw = spends => spends.filter(s => (s.card || s.payer === 'card') && s.payer !== 'pub' && s.payer !== 'bank' && s.cur !== 'KRW' && !s.krw && !s.gift).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
 export const cash = (spends, moves) => sum(moves.filter(m => m.kind === 'ex'), m => m.amt) - sum(moves.filter(m => m.kind === 'pay'), m => m.amt || 0) - sum(spends.filter(s => s.payer === 'pub'), s => s.amt);
 export const bank = (spends, moves) => sum(moves, m => m.kind === 'fee' || m.kind === 'in' ? m.krw : m.kind === 'pay' || (m.kind === 'ex' && !m.who) ? -(m.krw || 0) : 0) - sum(spends.filter(s => s.payer === 'bank'), s => s.amt);
 // 그날 있던 사람. 먼저 돌아간 사람은 돌아간 다음 날부터 뺀다
