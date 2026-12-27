@@ -109,7 +109,7 @@ export async function book() {
 // 정리표: 드라이브의 여행 폴더에 만드는 구글 시트. 만든 것이 있으면 여는 단추가 먼저다
 function tblView(x, fresh) {
   const d = x?.at && T.dayOf(x.at, 'Asia/Seoul'), has = x?.url && /^https:\/\/docs\.google\.com\//.test(x.url);
-  sheet(`<div id="tbl"><h3>${fresh ? '정리표를 만들었습니다' : '정리표'}</h3><p>일정, 지출, ${(S.trip.way || 'club') === 'club' ? '회비, 정산, ' : S.trip.way === 'homes' ? '정산, ' : ''}${S.scores.length ? '점수, ' : ''}회원을 구글 시트에 탭으로 나눠 담습니다. 드라이브의 이 여행 폴더에 있고, 총무님만 볼 수 있습니다.</p>${has ? `<p class="sub num">${T.mnum(d)}월 ${T.dnum(d)}일 ${T.clockOf(x.at, 'Asia/Seoul')}에 만든 표입니다.</p><a class="btn p" style="margin-top:16px" target="_blank" rel="noopener" href="${esc(x.url)}">구글 시트로 열기</a>${fresh ? '' : '<button class="btn" data-a="tblok">지금 내용으로 다시 만들기</button>'}` : '<button class="btn p" style="margin-top:16px" data-a="tblok">정리표 만들기</button>'}<p class="tip">앱에서 고친 것은 다시 만들어야 표에 들어갑니다. 시트의 표에서 고친 것은 앱에 들어가지 않고 다시 만들면 지워집니다. 따로 만든 탭은 그대로 남습니다.</p></div>`);
+  sheet(`<div id="tbl"><h3>${fresh ? '정리표를 만들었습니다' : '정리표'}</h3><p>일정, 지출, ${(S.trip.way || 'club') === 'club' ? '회비, 정산, ' : S.trip.way === 'homes' ? '정산, ' : ''}${S.scores.length ? '점수, ' : ''}회원을 구글 시트에 탭으로 나눠 담습니다. 드라이브의 이 여행 폴더에 있고, 총무님만 볼 수 있습니다.</p>${has ? `<p class="sub num">${T.mnum(d)}월 ${T.dnum(d)}일 ${T.clockOf(x.at, 'Asia/Seoul')}에 만든 표입니다.</p><div class="stack"><a class="btn p" target="_blank" rel="noopener" href="${esc(x.url)}">구글 시트로 열기</a>${fresh ? '' : '<button class="btn" data-a="tblok">지금 내용으로 다시 만들기</button>'}<button type="button" class="btn" data-a="tblurl" data-u="${esc(x.url)}">시트 주소 복사</button></div>` : '<button class="btn p" style="margin-top:16px" data-a="tblok">정리표 만들기</button>'}<p class="tip">앱에서 고친 것은 다시 만들어야 표에 들어갑니다. 시트의 표에서 고친 것은 앱에 들어가지 않고 다시 만들면 지워집니다. 따로 만든 탭은 그대로 남습니다.</p></div>`);
 }
 
 export const acts = {
@@ -123,6 +123,7 @@ export const acts = {
     if (!connected()) return void sheet('<h3>정리표</h3><p>일정, 지출, 정산을 구글 시트에 표로 정리합니다.</p><p class="tip">[전체] › [폰·컴퓨터 함께 쓰기]로 먼저 연결해야 만들 수 있습니다.</p>');
     tblView(null); const id = S.trip.id; try { const x = await api({ a: 'book', t: id }, 30000); if ($('#tbl') && S.trip.id === id && !$('#tbl .spin')) tblView(x); } catch (e) { console.warn('정리표', e.message); }
   },
+  tblurl: async b => { try { await navigator.clipboard.writeText(b.dataset.u); toast('복사했습니다. 크롬 주소 칸에 붙여 넣으세요.'); } catch { toast('복사하지 못했습니다'); } },
   tblok: async b => {
     b.disabled = true; b.innerHTML = '<span class="spin"></span>만드는 중입니다'; const id = S.trip.id, t = T.now(), d = T.dayOf(t, 'Asia/Seoul');
     try { const x = await api({ a: 'book', t: id, tabs: tables(S.trip, G.people, S, `${T.mnum(d)}월 ${T.dnum(d)}일 ${T.clockOf(t, 'Asia/Seoul')}`) }, 120000); if ($('#tbl') && S.trip.id === id) tblView(x, true); else toast('정리표를 만들었습니다. [전체] › [정리표]에서 열 수 있습니다.'); }
