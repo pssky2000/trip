@@ -9,6 +9,7 @@ import * as N from './near.js';
 import * as K from './v-kmap.js';
 import { hero, fillHero, hgo, gidOf } from './v-place.js';
 import { api, connected } from './sync.js';
+import { memoHtml, memoText } from './memo.js';
 import { I, esc, $, sheet, closeSheet, sheetOpen, toast, telAttr, out, send, mi } from './ui.js';
 let day = null, mode = 'list', showPast = false;
 const find = id => S.items.find(i => i.id === id);
@@ -40,7 +41,7 @@ const kr = i => P.inKorea(i, S.trip);
 // 카드 전체가 단추 하나: 누르면 바우처·길찾기·전화·시각 옮기기가 있는 자세히 창
 function ticket(i, live) {
   const left = live ? leftTxt(i) : day === T.addDay(today(), 1) ? '내일' : '', has = [i.v && '바우처', i.place && '길찾기', i.phone && '전화'].filter(Boolean).join(', ');
-  return `<button class="tick tk" data-a="item" data-id="${i.id}"><span class="t1"><span class="row"><span class="k sp">${esc(i.title)} <b class="whn num">${esc(i.time || '시각 미정')}</b></span>${left ? `<span class="lft num">${esc(left)}</span>` : ''}</span><span class="big plc">${esc(i.place || (isMember() ? i.title : '장소를 정해 주세요'))}</span></span><span class="t2 more2"><span class="sp">${esc(i.memo || has)}</span><b>자세히</b>${I('r')}</span></button>`;
+  return `<button class="tick tk" data-a="item" data-id="${i.id}"><span class="t1"><span class="row"><span class="k sp">${esc(i.title)} <b class="whn num">${esc(i.time || '시각 미정')}</b></span>${left ? `<span class="lft num">${esc(left)}</span>` : ''}</span><span class="big plc">${esc(i.place || (isMember() ? i.title : '장소를 정해 주세요'))}</span></span><span class="t2 more2"><span class="sp">${esc(memoText(i.memo) || has)}</span><b>자세히</b>${I('r')}</span></button>`;
 }
 
 export function render(v) {
@@ -80,7 +81,7 @@ ${stopRows(st, none, wide)}`;
 
 function detail(id) {
   const i = find(id), L = lock();
-  sheet(`${hero(i)}<h3>${esc(title(i))}</h3><dl><dt>시각</dt><dd class="num">${T.dnum(i.date)}일 ${esc(i.time || '미정')}${i.end ? '부터 ' + esc(i.end) : ''}</dd>${under(i) ? `<dt>${title(i) === i.title ? '장소' : '할 일'}</dt><dd>${esc(under(i))}</dd>` : ''}${i.memo ? `<dt class="mt">메모</dt><dd class="mm">${esc(i.memo)}</dd>` : ''}</dl>
+  sheet(`${hero(i)}<h3>${esc(title(i))}</h3><dl><dt>시각</dt><dd class="num">${T.dnum(i.date)}일 ${esc(i.time || '미정')}${i.end ? '부터 ' + esc(i.end) : ''}</dd>${under(i) ? `<dt>${title(i) === i.title ? '장소' : '할 일'}</dt><dd>${esc(under(i))}</dd>` : ''}${i.memo ? `<dt class="mt">메모</dt><dd class="mm">${memoHtml(i.memo)}</dd>` : ''}</dl>
 <div class="btns ${i.v || i.phone ? (i.v && i.phone ? 'three' : '') : ''}">${i.v ? `<button class="btn" data-a="vgo" data-id="${i.v}">바우처</button>` : ''}${i.place ? `<a class="btn" ${out(P.dirUrl(i, S.trip))}>길찾기</a>` : ''}${i.phone ? `<a class="btn" ${telAttr(i.phone)}>전화</a>` : ''}${!L && !i.v && !i.phone ? `<button class="btn" data-a="swap" data-id="${id}">장소 ${i.place ? '바꾸기' : '정하기'}</button>` : ''}</div>
 ${L || i.fixed || T.mins(i.time) === null ? '' : `<p class="f">시각 옮기기</p><div class="chips g2">${[[-30, '30분 당기기'], [10, '10분 늦추기'], [30, '30분 늦추기'], [60, '1시간 늦추기']].map(([n, t]) => `<button data-a="late" data-id="${id}" data-n="${n}">${t}</button>`).join('')}</div>`}
 ${L ? '' : `<div class="btns" style="margin-top:18px">${i.v || i.phone ? `<button class="btn" data-a="swap" data-id="${id}">장소 바꾸기</button>` : ''}<button class="btn"${i.v || i.phone ? '' : ' style="grid-column:1/-1"'} data-a="edit" data-id="${id}">고치기</button></div><button class="btn r" data-a="del" data-id="${id}">일정 지우기</button>`}`);

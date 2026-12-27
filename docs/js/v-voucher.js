@@ -8,6 +8,7 @@ import { isMember, isChief, meId } from './me.js';
 import { bar, dayBar } from './v-trips.js';
 import { openFile, fakeDoc } from './doc.js';
 import { notice } from './v-mail.js';
+import { memoHtml } from './memo.js';
 import { I, $, esc, sheet, closeSheet, sheetOpen, toast, go, telAttr, out } from './ui.js';
 let day = null, of = '';
 const today = () => T.dayOf(T.now(), S.trip.tz), lock = () => isMember() || locked(S.trip, T.now()), find = id => S.vouchers.find(v => v.id === id);
@@ -50,7 +51,7 @@ export function detail(id) {
   const v = find(id); if (!v) return;
   const l = V.linked(v, S.items)[0], sp = spot(v), ph = phone(v), td = today(), r = [['쓰는 날', spanTxt(v)], ['시각', l?.time || v.time], ['낸 돈', isMember() ? '' : v.paid], ['현장에서 낼 돈', v.onsite], ['취소', v.cancel ? `${md(v.cancel)}까지${v.cancel < td ? ' (지남)' : ''}` : ''], ['산 곳', v.kind === 'flight' && v.boughtFrom === 'agency' ? '여행사' : ''], ...(v.rows || []), ['메모', v.memo]].filter(x => x[1]);
   const b = [sp && `<a class="btn" ${out(P.dirUrl(sp, S.trip))}>길찾기</a>`, ph && `<a class="btn" ${telAttr(ph)}>전화</a>`].filter(Boolean);
-  sheet(`<h3>${esc(v.title)}</h3><button class="rno" data-a="vcopy" data-id="${id}"><span class="sp"><small>예약번호</small><b class="num">${esc(noOf(v) || '아직 없음')}</b></span>${noOf(v) ? '<span class="ed">복사</span>' : ''}</button><dl>${r.map(x => `<dt${x[0] === '메모' ? ' class="mt"' : ''}>${esc(x[0])}</dt><dd class="${x[0] === '메모' ? 'mm' : 'num'}">${esc(x[1])}</dd>`).join('')}</dl>
+  sheet(`<h3>${esc(v.title)}</h3><button class="rno" data-a="vcopy" data-id="${id}"><span class="sp"><small>예약번호</small><b class="num">${esc(noOf(v) || '아직 없음')}</b></span>${noOf(v) ? '<span class="ed">복사</span>' : ''}</button><dl>${r.map(x => `<dt${x[0] === '메모' ? ' class="mt"' : ''}>${esc(x[0])}</dt><dd class="${x[0] === '메모' ? 'mm' : 'num'}">${x[0] === '메모' ? memoHtml(x[1]) : esc(x[1])}</dd>`).join('')}</dl>
 ${filesOf(v).length ? `<button class="btn p" style="margin-top:16px" data-a="vdoc" data-id="${id}">확인서 보기</button>` : lock() ? '<p class="tip">확인서가 아직 없습니다.</p>' : `<button class="btn p" style="margin-top:16px" data-a="vedit" data-id="${id}">확인서 넣기</button>`}${b.length ? `<div class="btns"${b.length < 2 ? ' style="grid-template-columns:1fr"' : ''}>${b.join('')}</div>` : ''}${lock() ? '' : `<button class="btn" style="margin-top:10px" data-a="vedit" data-id="${id}">고치기</button><button class="btn r" data-a="vdel" data-id="${id}">바우처 지우기</button>`}`);
 }
 

@@ -4,7 +4,7 @@ import * as T from './time.js';
 import { status } from './data.js';
 import { fm } from './money.js';
 import { read, drawSample, SAMPLES } from './reader.js';
-import { hold, soon } from './sync.js';
+import { hold, soon, connected } from './sync.js';
 import { I, $, esc, toast } from './ui.js';
 let stream = null, ask = 0, shots = [], sample = 0, tell = () => {};
 const busy = new Set(), late = new Set();
@@ -48,7 +48,7 @@ export function update() {
 }
 export function render(v) {
   stop(); shots = []; const my = ++ask; soon(0); // 찍기 전에 서버를 미리 깨워 둔다
-  v.innerHTML = `<div class="camv"><h1>영수증 찍기</h1><div class="view" id="camView"><p>카메라를 켜는 중입니다</p></div><p class="stt" id="camMsg" role="status"></p><div class="ctl"><span id="camN" class="num"></span><button class="shut" data-a="snap" aria-label="찍기" disabled></button><button class="fin" id="camEnd" data-a="camEnd">닫기</button></div><div class="ctl2"><label>${I('pic')}사진에서 고르기<input type="file" accept="image/*" multiple class="hid" data-c="rfile"></label><button data-a="fakeRcp">${I('memo')}예시로 해 보기</button></div></div>`;
+  v.innerHTML = `<div class="camv"><h1>영수증 찍기</h1><div class="view" id="camView"><p>카메라를 켜는 중입니다</p></div><p class="stt" id="camMsg" role="status"></p><div class="ctl"><span id="camN" class="num"></span><button class="shut" data-a="snap" aria-label="찍기" disabled></button><button class="fin" id="camEnd" data-a="camEnd">닫기</button></div><div class="ctl2"><label>${I('pic')}사진에서 고르기<input type="file" accept="image/*" multiple class="hid" data-c="rfile"></label>${connected() ? '' : `<button data-a="fakeRcp">${I('memo')}예시로 해 보기</button>`}</div></div>`;
   const no = t => { if (my === ask && $('#camView')) $('#camView').innerHTML = `<p>${t}</p>`; };
   if (!navigator.mediaDevices?.getUserMedia) return no('이 브라우저에서는 카메라를 열 수 없습니다.<br>[사진에서 고르기]를 눌러 주세요.');
   navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1920 } } }).then(async s => {
@@ -60,7 +60,7 @@ export function stop() { ask++; if (stream) { stream.getTracks().forEach(t => t.
 export const acts = {
   camEnd: () => location.replace('#money'),
   snap: async b => { const el = $('#camView video'); if (!el?.videoWidth || b.disabled) return; b.disabled = true; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); try { await put(await shrink(el, el.videoWidth, el.videoHeight)); } catch (e) { console.error(e); toast('찍지 못했습니다. 다시 눌러 주세요.'); } b.disabled = false; },
-  fakeRcp: async b => { b.disabled = true; const n = sample++ % SAMPLES.length; try { await put(await drawSample(n), n); } finally { b.disabled = false; } }
+  fakeRcp: async b => { if (connected()) return; b.disabled = true; const n = sample++ % SAMPLES.length; try { await put(await drawSample(n), n); } finally { b.disabled = false; } }
 };
 export const changes = {
   rfile: async el => { const fs = [...el.files]; el.value = ''; for (const f of fs) { try { const m = await createImageBitmap(f, { imageOrientation: 'from-image' }); await put(await shrink(m, m.width, m.height)); m.close(); } catch (e) { console.error(e); toast('사진 하나를 열지 못했습니다'); } } }

@@ -35,6 +35,6 @@ export function packList({ golf, abroad, unit }) {
   if (golf) add('골프', ['골프백, 항공 커버', '골프화', '장갑 여러 장', '공, 티, 볼마커', '모자, 선글라스', '팔토시', '선크림', '골프 옷']);
   add('옷과 생활', ['갈아입을 옷', '수영복', '슬리퍼', '얇은 겉옷', '세면도구, 면도기', '우산']); return o;
 }
-export const isGolf = (tr, items, scores = []) => (tr.way || 'club') === 'club' || items.some(i => i.type === 'golf') || scores.length > 0;
+export const isGolf = (tr, items, scores = []) => items.some(i => i.type === 'golf') || scores.length > 0 || ((tr.way || 'club') === 'club' && !items.length); // 모임 여행은 일정을 넣기 전까지만 골프로 본다
 // 끝난 여행에서 지우는 것: 예약번호와 확인서 파일. 일정·사진·점수·쓴 돈은 남긴다
 export const scrub = (tr, vouchers) => ({ mails: [], trip: { ...tr, priv: 'gone', members: tr.members.map(m => ({ ...m, ticket: '' })) }, vouchers: vouchers.map(v => ({ ...v, no: '', phone: '', memo: '', files: [], rows: [] })) });
