@@ -35,7 +35,7 @@ async function fill(root) {
   }
 }
 const img = (id, box, cls) => `<button type="button" class="pic ${cls}" data-a="rview" data-id="${id}" aria-label="영수증 사진 크게 보기"><img data-pic="${id}"${box ? ` data-box="${esc(JSON.stringify(box))}"` : ''} alt="영수증 사진"></button>`;
-const WHY = { blur: '금액이 흐려서 못 읽었습니다.', off: '서버에 연결하지 않은 기기라 읽지 못합니다. [전체] › [여러 폰에서 쓰기]에서 연결해 주세요.', net: '인터넷이 없어 아직 읽지 못했습니다. 이어지면 다시 읽습니다.', nokey: '영수증 읽기 열쇠를 아직 넣지 않았습니다.', badkey: '영수증 읽기 열쇠가 맞지 않습니다. 시트에서 다시 넣어 주세요.', busyai: '지금 구글 AI가 붐빕니다. 잠시 뒤 다시 읽어 주세요.', cur: '이 여행에서 쓰는 돈이 아닌 영수증입니다.', not: '영수증이 아닌 사진 같습니다.', error: '영수증을 읽지 못했습니다.' };
+const WHY = { blur: '금액이 흐려서 못 읽었습니다.', off: '서버에 연결하지 않은 기기라 읽지 못합니다. [전체] › [폰·컴퓨터 함께 쓰기]에서 연결해 주세요.', net: '인터넷이 없어 아직 읽지 못했습니다. 이어지면 다시 읽습니다.', nokey: '영수증 읽기 열쇠를 아직 넣지 않았습니다.', badkey: '영수증 읽기 열쇠가 맞지 않습니다. 시트에서 다시 넣어 주세요.', busyai: '지금 구글 AI가 붐빕니다. 잠시 뒤 다시 읽어 주세요.', cur: '이 여행에서 쓰는 돈이 아닌 영수증입니다.', not: '영수증이 아닌 사진 같습니다.', error: '영수증을 읽지 못했습니다.' };
 const NOAGAIN = ['cur', 'not', 'off'];
 function check() {
   if (lock()) return '';

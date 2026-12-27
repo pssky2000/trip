@@ -146,3 +146,10 @@ dialog.phv{color:#fff;flex-direction:column;padding:calc(6px + env(safe-area-ins
 /* 두 줄로 길어져도 위아래 줄과 붙지 않게 */
 .today .ln{padding-top:8px;padding-bottom:8px}
 .spots{margin-top:8px}.spots .ln{border-bottom:1px solid var(--line);padding-block:10px;align-items:flex-start}.spots .ln .fix{padding-top:3px}.spots .opn{color:var(--key);font-weight:600}.gm{font:400 13px Roboto,sans-serif;color:#5e5e5e;text-align:right;padding-top:8px}
+/* 펼친 화면: 창이 길어도 [닫기]는 늘 아래에 보이고, 사진은 조금 낮게 */
+@media(min-width:640px) and (min-height:480px){#sheet{scroll-padding-bottom:70px}#sheetIn{padding-bottom:0}#sheetIn>.x{position:sticky;bottom:0;z-index:3;width:auto;min-width:calc(100% + 40px);margin:8px -20px 0;min-height:56px;background:#fff;border-top:1px solid var(--line)}.hs{height:min(300px,27dvh)}}
+/* 펼친 일정 화면: 왼쪽은 일정, 오른쪽은 지도를 가득 */
+@media(min-width:640px){.wide .c1 .hd{margin-top:18px}.c1>.hd~:is(.ln,.more){padding-left:16px;padding-right:16px}.mapc:not(:has(.map)) .lg{display:block}}
+@media(min-width:640px) and (min-height:480px){#view>.wide>.c1>.days{top:-20px}.mapc:has(.map){display:flex;flex-direction:column}.mapc .map{flex:1;height:auto;min-height:260px;margin:12px 0 0}.mapc>*{flex-shrink:0}}
+/* 국내 지도(카카오맵)의 번호와 이름 */
+#kmap{position:relative}#kmap.on{display:block}.kpin{display:flex;align-items:center;gap:6px;min-height:40px;padding:4px 12px 4px 5px;border-radius:99px;background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(20,14,30,.35);font-size:15px;font-weight:700;white-space:nowrap}.kpin i{width:30px;height:30px;border-radius:50%;background:var(--key);color:#fff;font-style:normal;display:grid;place-items:center}.kpin b{max-width:150px;overflow:hidden;text-overflow:ellipsis}
