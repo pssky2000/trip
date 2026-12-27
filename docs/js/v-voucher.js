@@ -17,7 +17,7 @@ const spanTxt = v => { const s = V.span(v, S.items); return !s ? '' : s[0] === s
 // 회원에게는 함께 쓰는 확인서와 자기 것만, 낸 돈은 감춘다. 항공권 번호도 자기 것
 // 회원에게는 자기 것과 함께 쓰는 것만. 예약 글(금액과 남의 이름이 있을 수 있다)과 주인을 안 고른 항공권은 총무만 본다(서버 view_와 같은 규칙)
 const filesOf = v => (v.files || []).filter(f => !isMember() || (!f.text && (f.who === meId() || f.who === 'all' || (!f.who && v.kind !== 'flight')))), noOf = v => isMember() && v.kind === 'flight' ? members().find(m => m.id === meId())?.ticket || (members().some(m => m.ticket && m.ticket === v.no) ? '' : v.no) : v.no;
-const no = v => filesOf(v).length ? '' : '<em class="nof">확인서 없음</em>';
+const no = v => filesOf(v).length || locked(S.trip, T.now()) ? '' : '<em class="nof">확인서 없음</em>';
 const line = (v, sub, right = '', past) => `<button class="ln${past ? ' past' : ''}" data-a="${filesOf(v).length ? 'vdoc' : 'voucher'}" data-id="${v.id}">${pic(v.kind)}<span class="sp"><b>${esc(v.title)}</b><small>${esc(sub)}</small>${no(v)}</span>${right ? `<span class="tm num" style="width:auto">${esc(right)}</span>` : ''}</button>`;
 const spot = v => V.linked(v, S.items).find(i => i.place && !(v.kind === 'car')) || (['hotel', 'golf'].includes(v.kind) ? { place: v.title } : null);
 const phone = (v, it) => v.phone || it?.phone || V.linked(v, S.items).find(i => i.phone)?.phone || '';

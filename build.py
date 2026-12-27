@@ -11,7 +11,9 @@ for f in ('manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 
 h = open(f'{src}/index.html', encoding='utf-8').read()
 h = h.replace('</head>', f'<meta name="robots" content="noindex"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><meta name="ver" content="{ver}">\n</head>').replace('</body>', '<script src="start.js" defer></script>\n</body>')
 open(f'{out}/index.html', 'w', encoding='utf-8', newline='\n').write(h)
-bad = re.compile(r'AIza[\w-]{20}|AQ\.[\w-]{20}|1P4X2hf|@gmail')
+# 새면 안 되는 이름은 공개되지 않는 파일에 따로 둔다. 없으면 멈춘다
+NAMES = [re.escape(x) for x in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '새앱_서버', '옮기기', '공개금지_이름.txt'), encoding='utf-8').read().split()]; assert NAMES
+bad = re.compile(r'AIza[\w-]{20}|AQ\.[\w-]{20}|1P4X2hf|@gmail|' + '|'.join(NAMES))
 files = []
 for r, _, fs in os.walk(out):
     for f in fs:
