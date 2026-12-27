@@ -8,7 +8,8 @@ export const info = { state: 'off', left: 0, at: 0, big: 0 }; // off, ok, busy, 
 export const connected = () => !!cfg;
 export const api = (q, ms) => cfg ? call({ ...q, token: cfg.token }, ms) : Promise.reject(Object.assign(new Error('연결 안 됨'), { code: 'auth' }));
 const box = () => kv || (kv = new Promise((ok, no) => { const r = indexedDB.open('trip-sync', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => { kv = null; no(r.error); }; }));
-async function put(o) { const d = await box(); return new Promise((ok, no) => { const t = d.transaction('kv', 'readwrite'), s = t.objectStore('kv'); for (const k in o) o[k] === null ? s.delete(k) : s.put(o[k], k); t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error); }); }
+let mark = ''; // 다른 창이 밑본을 바꿨는지 알아보는 표시
+async function put(o) { const d = await box(); o = { ...o, n: mark = Math.random().toString(36).slice(2) }; return new Promise((ok, no) => { const t = d.transaction('kv', 'readwrite'), s = t.objectStore('kv'); for (const k in o) o[k] === null ? s.delete(k) : s.put(o[k], k); t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error); }); }
 async function get(k) { const d = await box(); return new Promise((ok, no) => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }
 // 영수증을 읽는 동안에는 사진 올리기를 미룬다. 앱을 내려놓으면 미루지 않는다
 let holds = 0; const held = () => holds > 0 && !document.hidden;
@@ -17,18 +18,24 @@ const set = o => { Object.assign(info, o); tell(false); };
 
 // 회원 폰이면 그 사람 번호. 끊긴 회원 폰이면 lost
 export const who = () => cfg?.who || ''; export let lost = false;
-export async function init() { cfg = await get('cfg') || null; lost = !cfg && !!await get('lost'); if (cfg) { base = await get('base') || {}; info.state = 'ok'; info.at = cfg.at || 0; } }
+export async function init() { cfg = await get('cfg') || null; mark = await get('n'); lost = !cfg && !!await get('lost'); if (cfg) { base = await get('base') || {}; info.state = 'ok'; info.at = cfg.at || 0; } }
 export function start(fn) {
-  tell = fn; DB.hooks.wrote = () => cfg && soon(1500); DB.hooks.fetch = k => cfg ? down(k) : undefined;
+  tell = fn; DB.hooks.wrote = () => cfg && soon(1500); DB.hooks.other = () => tell(true); DB.hooks.fetch = k => cfg ? down(k) : undefined;
   addEventListener('online', () => soon(0)); document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(0); else if (timer) { clearTimeout(timer); timer = 0; now(); } });
   setInterval(() => !document.hidden && soon(0), 20000); soon(0);
 }
 export function soon(ms) { if (!cfg) return; clearTimeout(timer); timer = setTimeout(() => { timer = 0; now(); }, ms); }
 export function now() {
   if (!cfg) return Promise.resolve(); if (running) { again = true; return running; }
-  return running = go().finally(() => { running = null; if (again) { again = false; soon(300); } });
+  return running = turn().finally(() => { running = null; if (again) { again = false; soon(300); } });
+}
+// 앱을 두 창으로 열어도 맞추기는 한 창씩. 다른 창이 그사이 맞췄으면 그 밑본을 다시 읽고 시작한다
+const turn = () => navigator.locks ? navigator.locks.request('trip-sync', { ifAvailable: true }, l => l ? fresh().then(go) : void soon(1500)) : go();
+async function fresh() {
+  if (await get('n') === mark) return; const had = cfg?.who; cfg = await get('cfg') || null; base = await get('base') || {}; mark = await get('n'); if (!cfg && had) location.reload();
 }
 async function go() {
+  if (!cfg) return set({ state: 'off' });
   set({ state: 'busy' });
   try {
     await records(); const left = await files(); wait = 0; cfg.at = Date.now(); await put({ cfg }); set({ state: left ? 'busy' : 'ok', left, at: cfg.at }); if (!left && cfg.tidy !== 0) later();
@@ -63,7 +70,7 @@ async function part() {
 }
 const b64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(r.error); r.readAsDataURL(b); });
 async function files() {
-  const s = await DB.snapshot(), use = C.filesOf(s.recs[2]), up = s.blobs.filter(k => use.has(k) && !base['file/' + k]?.j), gone = cfg.who ? [] : Object.keys(base).filter(k => C.isFile(k) && base[k].j && !use.has(k.slice(5)));
+  const s = await DB.snapshot(), use = C.filesOf(s.recs[2]), can = C.filesOf(s.recs[2], true), up = s.blobs.filter(k => can.has(k) && !base['file/' + k]?.j), gone = cfg.who ? [] : Object.keys(base).filter(k => C.isFile(k) && base[k].j && !use.has(k.slice(5)));
   let left = up.length; if (left) set({ left });
   // 작은 것부터 두 개씩
   up.sort((a, b) => /\/thumb\//.test(b) - /\/thumb\//.test(a)); const next = async () => { for (let k; !held() && (k = up.shift());) { const f = await DB.blob(k); if (f) { const r = await call({ a: 'put', token: cfg.token, k, type: f.type || 'image/jpeg', b64: await b64(f) }, 180000); base['file/' + k] = { rev: r.rev, j: r.j }; dirty(); await put({ base, cfg }); } set({ left: --left }); } };

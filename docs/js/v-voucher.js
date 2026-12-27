@@ -15,7 +15,8 @@ const md = d => `${T.mnum(d)}월 ${T.dnum(d)}일`, pic0 = k => `<img class="vi" 
 export { pic0 as pic }; const pic = pic0;
 const spanTxt = v => { const s = V.span(v, S.items); return !s ? '' : s[0] === s[1] ? `${md(s[0])} ${T.wday(s[0])}` : `${md(s[0])}부터 ${T.mnum(s[0]) === T.mnum(s[1]) ? '' : T.mnum(s[1]) + '월 '}${T.dnum(s[1])}일${v.kind === 'hotel' ? `, ${Math.round((Date.parse(s[1]) - Date.parse(s[0])) / 864e5)}박` : ''}`; };
 // 회원에게는 함께 쓰는 확인서와 자기 것만, 낸 돈은 감춘다. 항공권 번호도 자기 것
-const filesOf = v => (v.files || []).filter(f => !isMember() || !f.who || f.who === meId()), noOf = v => isMember() && v.kind === 'flight' ? members().find(m => m.id === meId())?.ticket || (members().some(m => m.ticket && m.ticket === v.no) ? '' : v.no) : v.no;
+// 회원에게는 자기 것과 함께 쓰는 것만. 예약 글(금액과 남의 이름이 있을 수 있다)과 주인을 안 고른 항공권은 총무만 본다(서버 view_와 같은 규칙)
+const filesOf = v => (v.files || []).filter(f => !isMember() || (!f.text && (f.who === meId() || f.who === 'all' || (!f.who && v.kind !== 'flight')))), noOf = v => isMember() && v.kind === 'flight' ? members().find(m => m.id === meId())?.ticket || (members().some(m => m.ticket && m.ticket === v.no) ? '' : v.no) : v.no;
 const no = v => filesOf(v).length ? '' : '<em class="nof">확인서 없음</em>';
 const line = (v, sub, right = '', past) => `<button class="ln${past ? ' past' : ''}" data-a="${filesOf(v).length ? 'vdoc' : 'voucher'}" data-id="${v.id}">${pic(v.kind)}<span class="sp"><b>${esc(v.title)}</b><small>${esc(sub)}</small>${no(v)}</span>${right ? `<span class="tm num" style="width:auto">${esc(right)}</span>` : ''}</button>`;
 const spot = v => V.linked(v, S.items).find(i => i.place && !(v.kind === 'car')) || (['hotel', 'golf'].includes(v.kind) ? { place: v.title } : null);
@@ -95,7 +96,7 @@ ${ln ? '<p class="tip">쓰는 날과 시각은 [일정]에서 고치면 여기�
 <div class="f2"><label class="f">낸 돈<input name="paid" value="${esc(v.paid)}" placeholder="예: 820,000원"></label><label class="f">현장에서 낼 돈<input name="onsite" value="${esc(v.onsite)}"></label></div>
 <div class="f2"><label class="f">취소 마감일<input type="date" name="cancel" value="${v.cancel}"></label><label class="f">전화<input name="phone" type="${v.phone === '예시' ? 'text' : 'tel'}" value="${esc(v.phone)}"></label></div>
 <label class="f">메모<textarea name="memo" rows="2">${esc(v.memo)}</textarea></label>
-<p class="f">확인서 파일</p>${v.files.map(x => `<div class="li"><span class="sp"><b class="ell">${esc(x.name)}</b>${x.fake || x.text ? '' : `<small>${x.pages}쪽</small>`}</span>${k === 'flight' ? `<select name="who_${x.id}" aria-label="누구 것">${opt([['', '모두 함께'], ...members().map(m => [m.id, m.name])], x.who || '')}</select>` : ''}<button type="button" class="ed" data-a="vfout" data-id="${x.id}">빼기</button></div>`).join('')}<div style="margin-top:8px">${pickFile(v.files.length ? '파일 더 넣기' : 'PDF나 사진 넣기')}</div>
+<p class="f">확인서 파일${v.files.length && k === 'flight' ? ' <span>(누구 것인지 고르면 그 사람만 봅니다)</span>' : ''}</p>${v.files.map(x => `<div class="li"><span class="sp"><b class="ell">${esc(x.name)}</b>${x.text ? '<small>총무만 봅니다</small>' : x.fake ? '' : `<small>${x.pages}쪽</small>`}</span>${k === 'flight' && !x.text ? `<select name="who_${x.id}" aria-label="누구 것">${opt([['', '총무만 보기'], ['all', '모두 함께'], ...members().map(m => [m.id, m.name])], x.who || '')}</select>` : ''}<button type="button" class="ed" data-a="vfout" data-id="${x.id}">빼기</button></div>`).join('')}<div style="margin-top:8px">${pickFile(v.files.length ? '파일 더 넣기' : 'PDF나 사진 넣기')}</div>
 ${isNew && k !== 'safe' ? `<label class="ck"><input type="checkbox" name="plan"${F.plan === false ? '' : ' checked'}><span>일정에도 넣기 <span class="sub sm">날짜와 시각이 있을 때</span></span></label>` : ''}<button class="btn p savebar">저장</button></form>`);
 }
 // 예약 메일로 채우기. 메일 글도 확인서로 함께 남긴다

@@ -5,10 +5,17 @@ import { apply, tableOf } from './synccore.js';
 export const G = { trips: [], people: [], cur: '' };
 export const S = { trip: null, ...empty() };   // 지금 보고 있는 여행 하나. S.trip은 G.trips 안의 것과 같은 것
 let dbp, undo = null, gen = 0, line = Promise.resolve();
-export const hooks = { wrote() {}, fetch() {} }; // 적은 뒤 알림, 폰에 없는 사진 받아 오기
+export const hooks = { wrote() {}, fetch() {}, other() {} }; // 적은 뒤 알림, 폰에 없는 사진 받아 오기
 // 읽고 나서 통째로 적는 일은 하나씩 차례로 한다(서버에서 온 것과 서로 덮어쓰지 않게)
 const solo = f => { const p = line.then(f); line = p.catch(() => {}); return p; };
 
+// 같은 폰에서 앱을 두 창으로 열었을 때: 한 창이 적으면 다른 창도 바로 다시 읽는다. 옛 내용을 든 창이 새 기록을 덮지 않게
+const chan = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('trip-new'), shout = () => chan?.postMessage(1);
+let rt = 0; if (chan) { chan.unref?.(); chan.onmessage = () => { clearTimeout(rt); rt = setTimeout(() => reread().catch(e => console.warn('다시 읽기', e.message)), 30); }; }
+const reread = () => solo(async () => {
+  const id = S.trip?.id, ks = id ? PER_TRIP.map(k => `${id}/${k}`) : []; let r, g; do { g = gen; r = await read(['trips', 'people', ...ks]); } while (g !== gen);
+  G.trips = r.trips || []; G.people = r.people || []; if (id) { PER_TRIP.forEach(k => { if (r[`${id}/${k}`] !== undefined) S[k] = r[`${id}/${k}`]; }); S.trip = G.trips.find(x => x.id === id) || S.trip; } undo = null; hooks.other();
+});
 function db() {
   return dbp || (dbp = new Promise((ok, no) => {
     const r = indexedDB.open('trip-new', 1);
@@ -21,7 +28,7 @@ async function tx(mode, fn, quiet) {
   const d = await db();
   return new Promise((ok, no) => {
     if (mode === 'readwrite') gen++; const t = d.transaction('kv', mode), out = fn(t.objectStore('kv'));
-    t.oncomplete = () => { ok(out); if (mode === 'readwrite' && !quiet) hooks.wrote(); }; t.onerror = t.onabort = () => no(t.error);
+    t.oncomplete = () => { ok(out); if (mode === 'readwrite' && !quiet) { shout(); hooks.wrote(); } }; t.onerror = t.onabort = () => no(t.error);
   });
 }
 async function read(keys) {
@@ -71,9 +78,9 @@ export const dropTrip = id => solo(async () => {
 export const members = () => memberList(S.trip, G.people);
 // 바꾸기: 저장에 실패하면 화면도 되돌리고 알린다. 마지막 한 번은 되돌릴 수 있다
 export async function change(keys, fn) {
-  const before = Object.fromEntries(keys.map(k => [k, structuredClone(S[k])]));
-  try { fn(); await save(...keys); undo = before; }
-  catch (e) { Object.assign(S, before); throw e; }
+  const before = Object.fromEntries(keys.map(k => [k, structuredClone(S[k])])), id = S.trip.id;
+  try { fn(); await save(...keys); if (S.trip.id === id) undo = before; }
+  catch (e) { if (S.trip.id === id) Object.assign(S, before); throw e; }
 }
 export const changeItems = fn => change(['items'], fn);
 export async function undoItems() {
@@ -129,7 +136,7 @@ export const merge = (rows, base) => solo(async () => {
   do { g = gen; pre = await read(other); } while (g !== gen);
   const { out, changed } = apply(rows, base, (t, k) => !k ? G[t] : t === S.trip?.id ? S[k] : pre[`${t}/${k}`]); if (!changed) return false;
   gen++; await new Promise((ok, no) => {
-    const t = d.transaction('kv', 'readwrite'), s = t.objectStore('kv'); t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error);
+    const t = d.transaction('kv', 'readwrite'), s = t.objectStore('kv'); t.oncomplete = () => { shout(); ok(); }; t.onerror = t.onabort = () => no(t.error);
     for (const [id, k, v] of out) { s.put(v, k ? `${id}/${k}` : id); if (!k) G[id] = v; else if (id === S.trip?.id) S[k] = v; }
   });
   S.trip = G.trips.find(x => x.id === S.trip?.id) || S.trip; undo = null; return true;

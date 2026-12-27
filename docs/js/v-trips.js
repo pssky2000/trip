@@ -23,10 +23,10 @@ export function list(v) {
   v.innerHTML = back('#all', '전체') + '<h1>여행 목록</h1>' + sec('now', '지금 여행', 1) + sec('next', '다가오는 여행', 1) + sec('past', '지난 여행') + `<a class="btn p" style="margin-top:26px" href="#trip/new">${I('plus')}새 여행 만들기</a>`;
 }
 
-const blank = () => ({ id: '', name: '', land: '태국', landName: '', diff: -2, city: '', from: '', to: '', way: 'club', people: structuredClone(G.people), sel: [] });
+const blank = () => ({ id: '', name: '', land: '태국', landName: '', diff: -2, city: '', from: '', to: '', way: 'club', people: structuredClone(G.people), was: structuredClone(G.people), sel: [] });
 function of(tr) {
   const known = !!LANDS[tr.country];
-  return { id: tr.id, name: tr.name, land: known ? tr.country : OTHER, landName: known ? '' : tr.country, diff: DIFF.find(d => diffTz(d) === tr.tz) ?? 0, city: tr.city || '', from: tr.from, to: tr.to, way: tr.way || 'club', people: structuredClone(G.people), sel: structuredClone(tr.members) };
+  return { id: tr.id, name: tr.name, land: known ? tr.country : OTHER, landName: known ? '' : tr.country, diff: DIFF.find(d => diffTz(d) === tr.tz) ?? 0, city: tr.city || '', from: tr.from, to: tr.to, way: tr.way || 'club', people: structuredClone(G.people), was: structuredClone(G.people), sel: structuredClone(tr.members) };
 }
 // 화면을 다시 그리기 전에 적던 글을 챙긴다
 function grab() { const f = $('#tripf'); if (f) ['name', 'land', 'landName', 'diff', 'city', 'from', 'to', 'way'].forEach(k => { if (f[k]) F[k] = k === 'diff' ? +f[k].value : f[k].value.trim(); }); if (f) F.sel.forEach(m => { if (f['home_' + m.id]) { m.home = +f['home_' + m.id].value; m.w = +f['w_' + m.id].value; } }); }
@@ -114,7 +114,9 @@ export const forms = {
     try {
       let data = null, from = null;
       if (!old) { from = G.trips.filter(t => t.country === land).sort((a, b) => a.to > b.to ? -1 : 1)[0]; const cs = from ? (await readTrip(from.id, 'contacts')).filter(c => c.role !== 'hotel') : []; if (!cs.length) from = null; data = { ...D.empty(), contacts: cs.some(c => c.role === 'help') ? cs : [...cs, ...helpOf(land)] }; }
-      await saveTrip(tr, x.people, data); await openTrip(tr.id); F = null; location.replace('#plan');
+      const was = new Map(x.was.map(p => [p.id, JSON.stringify(p)])), mine = new Map(x.people.filter(p => JSON.stringify(p) !== was.get(p.id)).map(p => [p.id, p])), ppl = [...G.people.map(p => mine.get(p.id) || p), ...[...mine.values()].filter(p => !G.people.some(q => q.id === p.id))];
+      tr.members = tr.members.map(m => { const o = old?.members.find(y => y.id === m.id); return o ? { ...m, ticket: o.ticket } : m; });
+      await saveTrip(tr, ppl, data); await openTrip(tr.id); F = null; location.replace('#plan');
       toast(old ? '저장했습니다' : from ? `여행을 만들고 ${from.name}의 연락처를 가져왔습니다` : '여행을 만들었습니다');
     } catch (e) { console.error(e); toast('저장하지 못했습니다. 폰의 저장 공간을 확인해 주세요.'); }
   })

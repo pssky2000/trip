@@ -22,8 +22,9 @@ export function settle(mine, b, theirs) {
   for (const k of new Set([...Object.keys(M), ...Object.keys(R)])) { const v = canon(M[k]) !== canon(B[k]) ? M[k] : R[k]; if (v !== undefined) o[k] = v; } return canon(o);
 }
 // 기록이 가리키는 사진과 확인서. 여기에 없는 것은 올리지 않고, 서버에 있으면 지운다
-export function filesOf(data) {
-  const s = new Set(); for (const t in data) { const d = data[t], a = k => d[k] || []; a('rcps').forEach(r => s.add(`${t}/pic/${r.id}`)); a('spends').forEach(e => e.rcp && s.add(`${t}/pic/${e.rcp}`));
+// up: 올릴 것만. 읽는 중인 영수증은 기록이 아직 안 가서, 사진만 먼저 가면 다른 폰이 임자 없는 사진으로 알고 지운다
+export function filesOf(data, up) {
+  const s = new Set(); for (const t in data) { const d = data[t], a = k => d[k] || []; a('rcps').forEach(r => !(up && local('rcps', r)) && s.add(`${t}/pic/${r.id}`)); a('spends').forEach(e => e.rcp && s.add(`${t}/pic/${e.rcp}`));
     [...a('pics'), ...a('notes')].forEach(p => { s.add(`${t}/photo/${p.id}`); s.add(`${t}/thumb/${p.id}`); }); a('vouchers').forEach(v => (v.files || []).forEach(f => { for (let i = 0; i < (f.pages || 0); i++) s.add(`${t}/doc/${f.id}/${i}`); })); } return s;
 }
 // 회원 폰이 받은 답을 정리한다. 안 받아 준 것(no)은 밑본을 내 것과 같게 두어 서버 것이 이기게 한다

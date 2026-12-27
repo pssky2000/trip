@@ -34,6 +34,8 @@ export function settleHomes(tr, s) {
   return { rows, pays };
 }
 
+// 영수증에서 적은 돈의 번호. 두 폰에서 같은 영수증을 [맞음] 해도 같은 번호라 한 번만 적힌다
+export const rcpId = rid => 'e' + rid;
 // 정산: 받을 돈 = 낸 회비 + 대신 낸 돈 - 내 몫. 모두 더하면 남은 공금(통장 + 남은 현금)과 같다
 export function settle(tr, spends, moves) {
   const rate = rateOf(tr, moves), fee = {}, paid = {}, share = {}, cat = {}; let total = 0, gift = 0;
@@ -44,12 +46,14 @@ export function settle(tr, spends, moves) {
     total += w; add(cat, s.cat, w); if (own) add(paid, s.payer, w);
     const p = sharers(s, tr), ws = p.map(id => weight(tr, id)), all = sum(ws, x => x); p.forEach((id, i) => add(share, id, all ? w * ws[i] / all : w / p.length));
   }
-  const left = bank(spends, moves) + cash(spends, moves) * (rate || 0);
+  const left = bank(spends, moves) + cash(spends, moves) * (rate || 0), known = id => tr.members.some(m => m.id === id);
+  // 명단에 없는 사람이 낸 돈이 있으면 합이 맞지 않는다(off). 화면에서 알린다
+  const off = moves.some(m => m.kind === 'fee' && !known(m.who)) || (tr.way !== 'home' && spends.some(s => !s.gift && s.payer !== 'pub' && s.payer !== 'bank' && !known(s.payer)));
   const rows = tr.members.map(m => { const f = fee[m.id] || 0, p = paid[m.id] || 0, h = share[m.id] || 0; return { id: m.id, fee: f, paid: p, share: h, get: f + p - h }; });
   // 1원 단위로 맞추고, 반올림 차이는 끝자리가 큰 사람부터
   const goal = Math.round(sum(rows, r => r.get)), fl = rows.map(r => Math.floor(r.get)); let d = goal - sum(fl, x => x);
   rows.map((r, i) => [r.get - fl[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { rows[i].get = fl[i] + (d-- > 0 ? 1 : 0); });
-  return { rate, total, gift, left, rows, cat, noRate: !rate && (spends.some(s => s.cur !== 'KRW' && !s.krw)) };
+  return { rate, total, gift, left, rows, cat, off, noRate: !rate && (spends.some(s => s.cur !== 'KRW' && !s.krw)) };
 }
 export const byDate = list => { const m = new Map(); [...list].sort((a, b) => a.date !== b.date ? (a.date < b.date ? 1 : -1) : (a.time || '') !== (b.time || '') ? ((a.time || '') < (b.time || '') ? 1 : -1) : a.id < b.id ? 1 : -1).forEach(s => m.has(s.date) ? m.get(s.date).push(s) : m.set(s.date, [s])); return [...m]; };
 // AI가 준 합계 줄 자리 [위, 왼쪽, 아래, 오른쪽] 0~1000 → 넉넉히 넓힌 자를 자리(0~1). 이상하면 null = 사진 전체를 보여 준다
