@@ -47,3 +47,5 @@ export function apply(rows, base, get) {
   }
   T.forEach(o => { if (o.ch) out.push([o.t, o.k, o.v]); }); return { out, changed };
 }
+// [연결된 폰 보기]에 나올 이름. 컴퓨터가 폰 크기로 보여 줄 때도(윈도우), 폰이 컴퓨터용 화면으로 볼 때도(손가락이 닿는 리눅스) 맞게 고른다
+export const device = ({ userAgent: u = '', platform: p = '', maxTouchPoints: t = 0 }) => /^Win/.test(p) ? '컴퓨터' : /iPhone|iPad/.test(u) || /^Mac/.test(p) && t > 1 ? '아이폰' : /^Mac/.test(p) ? '컴퓨터' : /Android/.test(u) || /Linux/.test(u) && t > 1 ? '안드로이드 폰' : '컴퓨터';

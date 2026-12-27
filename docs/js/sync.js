@@ -6,6 +6,7 @@ import { call } from './server.js';
 let kv, cfg = null, base = {}, timer = 0, running = null, again = false, tell = () => {}, wait = 0;
 export const info = { state: 'off', left: 0, at: 0, big: 0 }; // off, ok, busy, offline, busyserver, cut
 export const connected = () => !!cfg;
+const mine = () => C.device(navigator);
 export const api = (q, ms) => cfg ? call({ ...q, token: cfg.token }, ms) : Promise.reject(Object.assign(new Error('연결 안 됨'), { code: 'auth' }));
 const box = () => kv || (kv = new Promise((ok, no) => { const r = indexedDB.open('trip-sync', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => { kv = null; no(r.error); }; }));
 let mark = ''; // 다른 창이 밑본을 바꿨는지 알아보는 표시
@@ -53,7 +54,7 @@ async function records() {
   for (let n = 0; n < 60; n++) {
     const all = C.diff(base, C.toRecs(...(await DB.snapshot()).recs)), fit = all.filter(p => p.del || p.j.length <= 45000), push = []; let size = 0; info.big = all.length - fit.length;
     for (const p of fit) { size += (p.j?.length || 0) + 80; if (push.length && (size > 1.5e6 || push.length >= 400)) break; push.push(p); }
-    set({ left: fit.length }); const r = await call({ a: 'sync', token: cfg.token, since: cfg.since || 0, push });
+    set({ left: fit.length }); const nm = mine(), r = await call({ a: 'sync', token: cfg.token, since: cfg.since || 0, push, ...(cfg.nm !== nm && { name: nm }) }); if (r.named) cfg.nm = nm;
     if (push.length) dirty(); const nb = { ...base }; r.done.forEach(d => { nb[d.k] = { rev: d.rev, j: push.find(p => p.k === d.k).j || '' }; });
     const changed = r.rows.length ? await DB.merge(r.rows, nb) : false; base = nb; cfg.since = r.rev; await put({ base, cfg }); if (changed || r.rows.some(x => C.isFile(x.k))) tell(true);
     if (!r.more && fit.length <= push.length && r.done.length === push.length) return;
@@ -86,13 +87,13 @@ function down(k) {
 // ── 연결 ── 서버가 비어 있으면 이 폰의 것을 올리고, 이미 있으면 take()로 받아 바꾼다
 let ticket = null;
 export async function join(code) {
-  const r = await call({ a: 'join', code, name: /Android/.test(navigator.userAgent) ? '안드로이드 폰' : /iPhone|iPad/.test(navigator.userAgent) ? '아이폰' : '컴퓨터' }); ticket = { token: r.token, since: 0 };
+  const r = await call({ a: 'join', code, name: mine() }); ticket = { token: r.token, since: 0, nm: mine() };
   if (r.rev) return 'has'; cfg = ticket; base = {}; await put({ cfg, base }); soon(0); return 'new';
 }
 // 회원: 받은 링크로 들어온다. 이 폰에 있던 것(체험판)은 지우고 서버 것을 받는다
 export const peek = code => call({ a: 'peek', code }, 30000);
 export async function accept(code, token) {
-  const r = await call({ a: 'accept', code, key: token, name: /Android/.test(navigator.userAgent) ? '안드로이드 폰' : /iPhone|iPad/.test(navigator.userAgent) ? '아이폰' : '컴퓨터' });
+  const r = await call({ a: 'accept', code, key: token, name: mine() });
   await DB.replaceAll({ trips: [], people: [], data: {}, cur: '' }); cfg = { token, since: 0, who: r.who }; base = {}; await put({ cfg, base, lost: null }); try { await part(); } catch (e) { console.warn('처음 받기', e.message); }
 }
 export async function take() {
