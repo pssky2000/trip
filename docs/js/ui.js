@@ -59,4 +59,5 @@ export function full(cls, label) {
 export async function send(text) { try { if (navigator.share && matchMedia('(pointer:coarse)').matches) { await navigator.share({ text }); return; } await navigator.clipboard.writeText(text); toast('복사했습니다. 카톡에 붙여 넣으세요.'); } catch (e) { if (e?.name !== 'AbortError') toast('보내지 못했습니다. 다시 눌러 주세요.'); } }
 // 전화: '예시' 번호는 걸지 않고 알려만 준다
 export const telAttr = p => p === '예시' ? 'href="#" data-a="fakeTel"' : `href="tel:${esc(String(p).replace(/[^+\d]/g, ''))}"`;
-export const out = u => `href="${esc(u)}" target="_blank" rel="noopener"`;
+export const mi = k => `<img class="mi" src="img/m/${k}.svg" alt="">`; // 색 있는 그림(Fluent Emoji, MIT)
+export const out = u => `href="${esc(u)}"${u.startsWith('intent:') ? '' : ' target="_blank" rel="noopener"'}`;

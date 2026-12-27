@@ -138,7 +138,7 @@ export const acts = {
   rate: () => lock() ? lockSheet() : askRate(),
   partc: b => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'),
   spdel: (b, r) => commit(['spends'], () => { S.spends = S.spends.filter(s => s.id !== b.dataset.id); }, '지웠습니다', r),
-  ryes: (b, r) => { const q = S.rcps.find(x => x.id === b.dataset.id); if (!q || q.st !== 'ask') return; commit(['spends', 'rcps'], () => { S.spends.push({ ...ofRcp(q), id: uid(), rate: M.rateOf(S.trip, S.moves), rcp: q.id }); S.rcps = S.rcps.filter(x => x !== q); }, `${q.r.title || '영수증'} ${M.fm(q.r.total, q.r.cur || cur())} ${ofRcp(q).date === today() ? '' : day(ofRcp(q).date) + '에 '}적었습니다`, r); },
+  ryes: (b, r) => { const q = S.rcps.find(x => x.id === b.dataset.id); if (!q || q.st !== 'ask') return; commit(['spends', 'rcps'], () => { S.spends.push({ ...ofRcp(q), id: uid(), rate: M.rateOf(S.trip, S.moves), rcp: q.id, ...(q.sec ? { sec: q.sec } : {}) }); S.rcps = S.rcps.filter(x => x !== q); }, `${q.r.title || '영수증'} ${M.fm(q.r.total, q.r.cur || cur())} ${ofRcp(q).date === today() ? '' : day(ofRcp(q).date) + '에 '}적었습니다`, r); },
   ragain: b => { b.disabled = true; return again(b.dataset.id); },
   rfix: b => { const q = S.rcps.find(x => x.id === b.dataset.id); if (q) form(byCard(q) ? { ...ofRcp(q), payer: chiefOf(S.trip) } : ofRcp(q), q.id); },
   rdel: (b, r) => commit(['rcps'], () => { S.rcps = S.rcps.filter(x => x.id !== b.dataset.id); }, '영수증을 지웠습니다', r),

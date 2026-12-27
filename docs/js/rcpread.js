@@ -15,3 +15,12 @@ export function clean(j, tr, date, sure) {
   if (d && !o.date) o.off = d; // 여행 기간 밖의 날짜: 그대로 쓰지 않고 알려만 준다
   if (!total) return { ...o, fail: 'blur' }; if (cur !== tr.cur && cur !== 'KRW') return { ...o, fail: 'cur', cur }; return { ...o, total, cur, sure: !!sure, box: Array.isArray(j.box_2d) ? j.box_2d.map(Number) : null };
 }
+// 답이 늦으면(5초) 다른 AI에게도 함께 물어 먼저 온 믿을 만한 답을 쓴다. ask(n)은 n번째 AI부터 묻는다
+export const SLOW = 5000;
+export function race(ask, slow = SLOW) {
+  return new Promise((ok, no) => {
+    let open = 0, soft, err, end = false; const fin = (f, v) => { if (end) return; end = true; clearTimeout(t); f(v); };
+    const run = n => { open++; ask(n).then(r => { if (r.sure) fin(ok, r); else soft ||= r; }, e => { err ||= e; }).finally(() => { if (!--open) soft ? fin(ok, soft) : fin(no, err); }); };
+    const t = setTimeout(() => { if (!end) run(1); }, slow); run(0);
+  });
+}

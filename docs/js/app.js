@@ -2,7 +2,7 @@ import { S, G, load, openTrip, replaceAll, addMissing, fillVouchers, fillNew, sw
 import { locked, pickTrip } from './data.js';
 import * as T from './time.js';
 import { demo, withPast, moneySeed, seedVouchers, moreSeed } from './seed.js';
-import { I, $, go, sheet, closeSheet, sheetOpen, toast, pullUp } from './ui.js';
+import { I, mi, $, go, sheet, closeSheet, sheetOpen, toast, pullUp } from './ui.js';
 import * as plan from './v-plan.js';
 import * as sos from './v-sos.js';
 import * as trips from './v-trips.js';
@@ -22,17 +22,21 @@ const VIEWS = { plan: plan.render, sos: sos.render, trips: trips.list, trip: tri
 const route = () => { const [k, sub] = (location.hash.slice(1) || 'plan').split('/'); return VIEWS[k] ? [k, sub] : ['plan']; };
 const drawNav = tab => { const n = S.rcps.filter(r => r.st !== 'read').length; nav.classList.toggle('m3', isMember()); const ab = $('#asbar'); ab.innerHTML = all.asBar(); ab.hidden = !ab.innerHTML; nav.innerHTML = TABS.filter(t => !isMember() || ['plan', 'voucher', 'all'].includes(t[0])).map(t => t[0] ? `<a href="#${t[0]}"${t[0] === tab ? ' aria-current="page"' : ''}>${I(t[1])}${t[2]}${t[0] === 'money' && n && !locked(S.trip, T.now()) ? `<i class="bdg" aria-label="확인할 영수증 ${n}장">${n}</i>` : ''}</a>` : `<button class="add" data-a="add"><span>${I(t[1])}</span>${t[2]}</button>`).join(''); };
 const SUBS = ['find', 'pack', 'ppl', 'notes', 'score', 'pics', 'tel', 'talk', 'ride'], CHIEF = ['trips', 'trip', 'mail'], NOMEM = [...CHIEF, 'money', 'cam', 'ppl', 'notes'];
+const COLS = ['.wide>.c1', '.wide>.c2'];
 function draw(keep) {
   // 여러 집이 나눠 내는 여행만 회원도 정산 결과를 본다
   const [k0, s0] = route(), res = k0 === 'money' && s0 === 'settle' && S.trip.way === 'homes'; if (isMember() ? NOMEM.includes(k0) && !res : !isChief() && CHIEF.includes(k0)) return void location.replace('#plan');
   if (route()[0] === 'cam' && locked(S.trip, T.now())) return void location.replace('#money');
   const [k, sub] = route(), tab = k === 'sos' ? 'plan' : k === 'mail' ? 'voucher' : isMember() && k === 'money' ? 'all' : k.startsWith('trip') || SUBS.includes(k) ? 'all' : k, y = scrollY;
   if (k !== 'cam') cam.stop(); document.body.classList.toggle('oncam', k === 'cam');
+  // 펼친 화면은 왼쪽과 오른쪽이 따로 움직인다. 다시 그려도 보던 자리를 지킨다
+  const at = keep ? COLS.map(q => $(q, view)?.scrollTop) : [];
   VIEWS[k](view, sub);
+  COLS.forEach((q, i) => { const el = at[i] && $(q, view); if (el) el.scrollTop = at[i]; });
   drawNav(tab);
   if (keep) scrollTo(0, y);
 }
-const add = () => sheet(`<h3>무엇을 넣을까요?</h3><div class="big2"><button data-a="cam">${I('cam')}영수증 찍기</button><button data-a="sp">${I('pad')}금액만 적기</button></div><button class="li" data-a="new">${I('pin')}장소·일정</button>${[['tic', '예약·바우처', 'vnew'], ['mic', '말로 하기'], ['pic', '사진', 'gopics'], ['memo', '불편한 점 메모', 'note']].map(x => `<button class="li" data-a="${x[2] || 'later'}">${I(x[0])}${x[1]}</button>`).join('')}`);
+const add = () => sheet(`<h3>무엇을 넣을까요?</h3><div class="big2"><button data-a="cam">${mi('rcp')}영수증 찍기</button><button data-a="sp">${mi('coin')}금액만 적기</button></div><button class="li" data-a="new">${mi('pin')}장소·일정</button>${[['tic', '예약·바우처', 'vnew'], ['mic', '말로 하기'], ['pics', '사진', 'gopics'], ['memo', '불편한 점 메모', 'note']].map(x => `<button class="li" data-a="${x[2] || 'later'}">${mi(x[0])}${x[1]}</button>`).join('')}`);
 const acts = { ...plan.acts, ...sos.acts, ...trips.acts, ...cam.acts, ...money.acts, ...vou.acts, ...more.acts, ...all.acts, ...mail.acts, ...vsync.acts, add,
   fgo: async (b, r) => { const { t, k, id } = b.dataset; try { if (t !== S.trip.id) { await openTrip(t); r(1); toast(`여행을 바꿨습니다: ${S.trip.name}`); } acts[k]({ dataset: { id } }, r); } catch (e) { console.error(e); toast('열지 못했습니다. 다시 눌러 주세요.'); } }, cam: () => go('#cam'), gopics: () => go('#pics'), close: closeSheet, later: () => toast('다음 단계에서 만듭니다'), fakeTel: () => toast('예시 번호라서 걸지 않습니다'),
   reset: () => sheet('<h3>처음으로 되돌릴까요?</h3><p>바꾼 일정, 적은 돈, 새로 만든 여행이 모두 지워집니다.</p><button class="btn p" style="margin-top:14px" data-a="doReset">되돌리기</button>'),

@@ -33,8 +33,19 @@ export function readPlace(text) {
 }
 const q = encodeURIComponent;
 const pt = i => i.lat ? `${i.lat},${i.lng}` : i.place;
-export const dirUrl = i => i.gid ? `https://www.google.com/maps/dir/?api=1&destination=${q(i.place)}&destination_place_id=${q(i.gid)}` : i.url || `https://www.google.com/maps/dir/?api=1&destination=${q(pt(i))}`;
-export const nearUrl = (what, i, city = '') => i && i.lat ? `https://www.google.com/maps/search/${q(what)}/@${i.lat},${i.lng},15z` : `https://www.google.com/maps/search/?api=1&query=${q((city + ' ' + what).trim())}`;
+// 국내는 네이버지도(안드로이드는 앱의 길찾기, 앱이 없거나 다른 기기면 장소 검색), 외국은 구글 지도. 대마도와 규슈는 뺀다
+export const inKorea = (i, trip) => i.lat ? i.lat > 33 && i.lat < 38.65 && i.lng > 124.5 && i.lng < 131 && !(i.lng > 129 && i.lat < 35) : (i.home ? trip?.homeTz : trip?.tz) === 'Asia/Seoul';
+const NS = 'https://map.naver.com/p/search/', nv = s => NS + q(String(s || '').trim()), droid = () => /Android/i.test(globalThis.navigator?.userAgent || '') && !['localhost', '127.0.0.1'].includes(globalThis.location?.hostname); // 컴퓨터 옆 창은 안드로이드인 척해도 앱을 못 연다
+const nmap = (p, web) => `intent://route/car?${Object.entries(p).map(([k, v]) => `${k}=${q(v)}`).join('&')}&appname=pssky2000.github.io#Intent;scheme=nmap;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;package=com.nhn.android.nmap;S.browser_fallback_url=${q(web)};end`;
+const np = (k, i) => ({ [k + 'lat']: i.lat, [k + 'lng']: i.lng, [k + 'name']: i.place || i.name || '도착지' });
+export const mapName = kr => kr ? '네이버지도' : '구글 지도';
+// 여러 곳을 잇는 길은 안드로이드의 네이버지도 앱에서만(중간에 들르는 곳 다섯까지). 다른 기기면 빈 글자
+export function naverRoute(st, and = droid()) {
+  if (st.length < 2) return st.length ? nv(st[0].name) : ''; if (!and) return '';
+  const d = st.at(-1); return nmap(Object.assign(np('s', st[0]), np('d', d), ...st.slice(1, -1).slice(0, 5).map((x, n) => np('v' + (n + 1), x))), nv(d.name));
+}
+export const dirUrl = (i, trip, and = droid()) => inKorea(i, trip) ? (i.lat && and ? nmap(np('d', i), nv(i.place)) : /naver\.(com|me)/.test(i.url || '') ? i.url : nv(i.place)) : i.gid ? `https://www.google.com/maps/dir/?api=1&destination=${q(i.place)}&destination_place_id=${q(i.gid)}` : i.url || `https://www.google.com/maps/dir/?api=1&destination=${q(pt(i))}`;
+export const nearUrl = (what, i, city = '', kr = false) => kr ? nv(city + ' ' + what) : i && i.lat ? `https://www.google.com/maps/search/${q(what)}/@${i.lat},${i.lng},15z` : `https://www.google.com/maps/search/?api=1&query=${q((city + ' ' + what).trim())}`;
 export function routeUrl(list) {
   const p = list.filter(i => i.place).map(pt).filter((x, i, a) => x !== a[i - 1]);
   if (p.length < 2) return p.length ? `https://www.google.com/maps/search/?api=1&query=${q(p[0])}` : '';
@@ -42,8 +53,8 @@ export function routeUrl(list) {
 }
 // 앱 안에 넣는 구글 지도(키 없이, 한글). 지금 태국 앱에서 쓰던 주소 방식을 옮김. 좌표로 넣어서 지도에는 구글이 아는 가까운 가게 이름이 나올 수 있다
 export function stops(list) {
-  const o = [];
-  list.filter(i => i.lat && !i.home).forEach(i => { const p = o.at(-1); if (p && Math.abs(p.lat - i.lat) < 1e-4 && Math.abs(p.lng - i.lng) < 1e-4) p.ids.push(i.id); else o.push({ lat: i.lat, lng: i.lng, name: i.place, time: i.time, ids: [i.id] }); });
+  const o = [], all = list.filter(i => i.lat), away = all.filter(i => !i.home); // 우리나라 공항은 그곳만 있는 날에만
+  (away.length ? away : all).forEach(i => { const p = o.at(-1); if (p && Math.abs(p.lat - i.lat) < 1e-4 && Math.abs(p.lng - i.lng) < 1e-4) p.ids.push(i.id); else o.push({ lat: i.lat, lng: i.lng, name: i.place, time: i.time, ids: [i.id] }); });
   return o.slice(0, 10);
 }
 export function embedUrl(st) {

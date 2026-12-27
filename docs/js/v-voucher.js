@@ -5,7 +5,7 @@ import * as P from './plan.js';
 import * as V from './voucher.js';
 import { status, locked } from './data.js';
 import { isMember, isChief, meId } from './me.js';
-import { bar } from './v-trips.js';
+import { bar, dayBar } from './v-trips.js';
 import { openFile, fakeDoc } from './doc.js';
 import { notice } from './v-mail.js';
 import { I, $, esc, sheet, closeSheet, sheetOpen, toast, go, telAttr, out } from './ui.js';
@@ -29,7 +29,7 @@ export function render(v, sub) {
   const isT = day === td, u = V.dayUse(S.vouchers, S.items, S.trip, day, isT ? T.now() : 0), m = u.main, L = lock(), old = status(S.trip, T.now()) === 'past';
   const safe = S.vouchers.filter(x => x.kind === 'safe'), loose = S.vouchers.filter(x => x.kind !== 'safe' && !V.span(x, S.items)), cut = old || isMember() ? [] : V.soonCancel(S.vouchers, td);
   v.innerHTML = `<div class="wide"><div class="c1">${bar()}<h1 class="dt1">바우처</h1>${notice()}${cut.map(x => `<button class="cut" data-a="voucher" data-id="${x.id}"><span class="sp"><b>${esc(x.title)}</b> 취소는 ${x.cancel === td ? '오늘' : md(x.cancel)}까지</span>${I('r')}</button>`).join('')}
-<div class="days">${ds.map(d => `<button data-a="vday" data-d="${d}" aria-pressed="${d === day}"${d === td ? ` aria-label="오늘 ${T.dnum(d)}일"` : ''}><b class="${d === td ? 'td' : ''}">${T.dnum(d)}</b>${T.wday(d)}</button>`).join('')}</div>
+${dayBar(ds, day, td, 'vday')}
 ${m ? ticket(m) : `<div class="none"><b>${S.vouchers.length ? `${isT ? '오늘' : '이날'} ${u.all.length ? '쓸 바우처는 다 썼습니다' : '쓸 바우처가 없습니다'}` : '아직 바우처가 없습니다'}</b>${L ? '' : '<button class="btn" data-a="vnew">예약·바우처 넣기</button>'}</div>`}</div>
 <div class="c2">${u.rest.length ? `<h2 class="sec">${isT ? '오늘' : '이날'} 함께 쓰는 것</h2>${u.rest.map(x => line(x.v, x.past ? x.what + ', 지남' : x.what, x.night ? '밤' : x.time, x.past)).join('')}` : ''}
 <h2 class="sec">여행 전체</h2>${safe.map(x => line(x, [spanTxt(x), noOf(x)].filter(Boolean).join(', ') || '여행자 보험')).join('') || `<${L ? 'div' : 'button data-a="vhand" data-k="safe"'} class="ln">${pic('safe')}<span class="sp"><b>여행자 보험</b><small>${isMember() ? '총무가 준비하고 있습니다' : '아직 넣지 않았습니다'}</small></span>${L ? '' : '<span class="ed">넣기</span>'}</${L ? 'div' : 'button'}>`}${loose.map(x => line(x, '쓰는 날을 적지 않았습니다')).join('')}
@@ -48,7 +48,7 @@ function all(v) {
 export function detail(id) {
   const v = find(id); if (!v) return;
   const l = V.linked(v, S.items)[0], sp = spot(v), ph = phone(v), td = today(), r = [['쓰는 날', spanTxt(v)], ['시각', l?.time || v.time], ['낸 돈', isMember() ? '' : v.paid], ['현장에서 낼 돈', v.onsite], ['취소', v.cancel ? `${md(v.cancel)}까지${v.cancel < td ? ' (지남)' : ''}` : ''], ['산 곳', v.kind === 'flight' && v.boughtFrom === 'agency' ? '여행사' : ''], ...(v.rows || []), ['메모', v.memo]].filter(x => x[1]);
-  const b = [sp && `<a class="btn" ${out(P.dirUrl(sp))}>길찾기</a>`, ph && `<a class="btn" ${telAttr(ph)}>전화</a>`].filter(Boolean);
+  const b = [sp && `<a class="btn" ${out(P.dirUrl(sp, S.trip))}>길찾기</a>`, ph && `<a class="btn" ${telAttr(ph)}>전화</a>`].filter(Boolean);
   sheet(`<h3>${esc(v.title)}</h3><button class="rno" data-a="vcopy" data-id="${id}"><span class="sp"><small>예약번호</small><b class="num">${esc(noOf(v) || '아직 없음')}</b></span>${noOf(v) ? '<span class="ed">복사</span>' : ''}</button><dl>${r.map(x => `<dt>${esc(x[0])}</dt><dd class="num">${esc(x[1])}</dd>`).join('')}</dl>
 ${filesOf(v).length ? `<button class="btn p" style="margin-top:16px" data-a="vdoc" data-id="${id}">확인서 보기</button>` : lock() ? '<p class="tip">확인서가 아직 없습니다.</p>' : `<button class="btn p" style="margin-top:16px" data-a="vedit" data-id="${id}">확인서 넣기</button>`}${b.length ? `<div class="btns"${b.length < 2 ? ' style="grid-template-columns:1fr"' : ''}>${b.join('')}</div>` : ''}${lock() ? '' : `<button class="btn" style="margin-top:10px" data-a="vedit" data-id="${id}">고치기</button><button class="btn r" data-a="vdel" data-id="${id}">바우처 지우기</button>`}`);
 }
@@ -115,7 +115,7 @@ async function commit(fn, msg, r) {
   closeSheet(); r(1); toast(msg, ['되돌리기', 'undo']); return true;
 }
 export const acts = {
-  vday: (b, r) => { day = b.dataset.d; r(1); }, voucher: b => detail(b.dataset.id), vdoc: b => viewer(find(b.dataset.id)), vgo: b => { const v = find(b.dataset.id); if (v) filesOf(v).length ? viewer(v) : detail(v.id); }, vnew: start,
+  vday: (b, r) => { day = b.dataset.d; r(false); scrollTo(0, 0); }, voucher: b => detail(b.dataset.id), vdoc: b => viewer(find(b.dataset.id)), vgo: b => { const v = find(b.dataset.id); if (v) filesOf(v).length ? viewer(v) : detail(v.id); }, vnew: start,
   vcopy: async b => { const v = find(b.dataset.id), n = v && noOf(v); if (!n) return void toast('예약번호가 아직 없습니다'); try { await navigator.clipboard.writeText(n); toast('예약번호를 복사했습니다'); } catch { toast(`예약번호 ${n}`); } },
   mailopen: () => go('#mail'),
   vpaste: () => sheet('<h3>글 붙여 넣기</h3><p class="sub">문자, 카톡, 메일에 온 예약 글을 붙여 넣으세요.</p><form data-f="vpaste"><label class="f">예약 글<textarea name="t" rows="7" required></textarea></label><button class="btn p" style="margin-top:14px">읽기</button></form>'),

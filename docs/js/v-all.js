@@ -11,7 +11,7 @@ import { chiefOf, isChief, isMember, canSee, setAs, viewing, meId } from './me.j
 import { fakeDoc, fakePhoto, shrink } from './doc.js';
 import { top, fill } from './v-more.js';
 import { history as fxHistory, shape } from './fxhist.js';
-import { I, $, esc, sheet, closeSheet, toast, send, go, telAttr } from './ui.js';
+import { I, mi, $, esc, sheet, closeSheet, toast, send, go, telAttr } from './ui.js';
 const st = () => status(S.trip, T.now()), lock = () => locked(S.trip, T.now()), day = d => `${T.mnum(d)}월 ${T.dnum(d)}일`, golf = () => R.isGolf(S.trip, S.items, S.scores);
 const store = async (keys, fn, msg, r) => { try { await change(keys, fn); } catch (e) { console.error(e); toast('저장하지 못했습니다. 폰의 저장 공간을 확인해 주세요.'); return; } closeSheet(); r(1); toast(msg, ['되돌리기', 'undo']); };
 const setTrip = async o => { try { await saveTrip({ ...S.trip, ...o }, G.people); return true; } catch (e) { console.error(e); toast('저장하지 못했습니다. 다시 눌러 주세요.'); return false; } };
@@ -36,9 +36,9 @@ async function fxFlow() {
 }
 const VER = document.querySelector('meta[name=ver]')?.content || ''; // 배포한 것에만 있다
 export function render(v) {
-  const s = st(), mem = isMember(), f = (h, k, t) => `<a href="#${h}">${I(k)}${t}</a>`, l = (attr, k, t, u) => `<${attr.startsWith('href') ? 'a' : 'button'} class="ln kl" ${attr}><span class="kd">${I(k)}</span><span class="sp"><b>${t}</b><small>${u}</small></span></${attr.startsWith('href') ? 'a' : 'button'}>`, sub = members().find(m => m.id === S.trip.sub);
+  const s = st(), mem = isMember(), f = (h, k, t) => `<a href="#${h}">${mi(k)}${t}</a>`, l = (attr, k, t, u) => `<${attr.startsWith('href') ? 'a' : 'button'} class="ln kl" ${attr}><span class="kd">${mi(k)}</span><span class="sp"><b>${t}</b><small>${u}</small></span></${attr.startsWith('href') ? 'a' : 'button'}>`, sub = members().find(m => m.id === S.trip.sub);
   const prep = s === 'next' ? l('href="#pack"', 'list', '준비물', mem ? '챙긴 것을 눌러 표시하기' : '회원에게 카톡으로 보내기') : '';
-  v.innerHTML = `<div class="wide"><div class="c1">${bar()}<h1 class="dt1">전체</h1><a class="find" href="#find">${I('find')}<span>${mem ? '식당, 예약, 연락처 찾기' : '식당, 영수증, 예약 찾기'}</span></a>${calc()}<div class="five${golf() ? '' : ' four4'}">${golf() ? f('score', 'flag', '스코어') : ''}${f('pics', 'pic', '사진')}${f('tel', 'tel', '연락처')}${f('talk', 'talk', '번역')}${f('ride', 'car', '교통')}</div>
+  v.innerHTML = `<div class="wide"><div class="c1">${bar()}<h1 class="dt1">전체</h1><a class="find" href="#find">${I('find')}<span>${mem ? '식당, 예약, 연락처 찾기' : '식당, 영수증, 예약 찾기'}</span></a>${calc()}<div class="five${golf() ? '' : ' four4'}">${golf() ? f('score', 'score', '스코어') : ''}${f('pics', 'pics', '사진')}${f('tel', 'tel', '연락처')}${f('talk', 'talk', '번역')}${f('ride', 'ride', '교통')}</div>
 ${s === 'past' && isChief() && !S.trip.priv ? `<section class="chk"><p class="ask1">예약번호와 확인서를 지울까요?</p><p>여행이 끝나 이제 쓸 일이 없습니다. 일정, 사진, 점수, 쓴 돈은 그대로 남습니다.</p><div class="btns"><button class="btn p" data-a="privask">지우기</button><button class="btn" data-a="privkeep">남겨 두기</button></div></section>` : ''}</div>
 <div class="c2"><h2 class="sec">${mem ? '더 보기' : '여행 준비와 관리'}</h2>${prep}${mem && S.trip.way === 'homes' ? l('href="#money/settle"', 'won', '정산 결과', '집끼리 주고받을 돈') : ''}${mem ? l('data-a="tpick"', 'old', '다른 여행 보기', '함께 갔던 여행의 일정과 사진') : l('href="#ppl"', 'ppl', '회원', sub ? `부관리자 ${esc(sub.name)}` : '회원 화면 보기, 부관리자') + l('href="#notes"', 'memo', '불편한 점 메모', S.notes.length ? `${S.notes.length}개 적어 둠` : '앱을 고칠 때 씁니다') + (isChief() ? l('data-a="tedit" data-id="' + S.trip.id + '"', 'set', '여행 설정', '나라, 날짜, 돈, 인원') + l('href="#trips"', 'old', '여행 목록', '새 여행, 지난 여행 다시 보기') + l('data-a="sync"', 'phone', '여러 폰에서 쓰기', `<span id="syn">${syncLine()}</span>`) + l('data-a="saveall"', 'down', '여행 통째로 내려받기', '파일 하나에 모두 담기') : l('data-a="tpick"', 'old', '다른 여행 보기', '함께 갔던 여행의 일정과 사진'))}
 ${isChief() && !connected() ? '<button class="more" style="margin-top:22px" data-a="reset">체험판 처음으로 되돌리기</button>' : ''}${VER ? `<p class="tip num">버전 ${esc(VER)}</p>` : ''}</div></div>`;

@@ -13,6 +13,8 @@ const once = fn => async (...a) => { if (busy) return; busy = true; try { await 
 
 const tag = x => { const t = T.now(); return `<em class="tag ${D.status(x, t)}">${D.when(x, t)}</em>`; };
 // 일정·바우처·경비 맨 윗줄: 어느 여행을 보는지, 지금 여행인지 지난 여행인지
+// 날짜 줄(일정·바우처): 여행 첫날부터 끝날까지. 왼쪽에 달(고정), 고른 날은 네모로 채움, 토 파랑·일 빨강, 아래에 '오늘'. 화면을 내려도 위에 붙어 있다
+export const dayBar = (ds, sel, td, act) => { let m = T.mnum(ds[0]); return `<div class="days"><div class="dr"><button class="mo" data-a="cal" aria-label="${m}월 달력 열기"><b>${m}월</b>${I('d')}</button><div class="dl">${ds.map(d => { const t = d === td, w = T.wday(d), mo = T.mnum(d) !== m ? (m = T.mnum(d)) + '/' : ''; return `<button data-a="${act}" data-d="${d}" class="${d < td ? 'gone ' : ''}${w === '토' ? 'sat' : w === '일' ? 'sun' : ''}" aria-pressed="${d === sel}" aria-label="${T.mnum(d)}월 ${T.dnum(d)}일 ${w}요일${t ? ', 오늘' : ''}"><span class="dc">${w}<b class="num">${mo}${T.dnum(d)}</b></span>${t ? '<i>오늘</i>' : ''}</button>`; }).join('')}</div></div></div>`; };
 export const bar = () => `<div class="bar"><button class="tripn ${D.status(S.trip, T.now())}" data-a="tpick" aria-label="${esc(S.trip.name)}, ${D.when(S.trip, T.now())}. 여행 바꾸기">${tag(S.trip)}<span>${esc(S.trip.name)}</span>${I('d')}</button>${D.status(S.trip, T.now()) === 'past' ? '' : `<a class="sosb" href="#sos">${I('sos')}급할 때</a>`}</div>`;
 
 export function list(v) {
@@ -53,11 +55,19 @@ function take(list, r) {
   closeSheet(); r(1); toast(n ? `${n}명을 넣었습니다` : '이미 들어 있는 사람입니다');
 }
 const byFile = () => sheet(`<h3>연락처 파일로 넣기</h3><p>이 브라우저에서는 연락처를 바로 열 수 없습니다.</p><ol class="ask"><li>폰의 연락처 앱에서 사람을 엽니다.</li><li>[공유]를 눌러 파일로 저장합니다.</li><li>아래에서 그 파일을 고릅니다.</li></ol><label class="btn p" style="margin-top:16px">연락처 파일 고르기<input type="file" data-c="vcf" accept=".vcf,text/vcard,text/x-vcard" multiple class="hid"></label><p class="tip">갤럭시는 크롬에서 열면 연락처가 바로 나옵니다.</p>`);
+// 달력: 여행 날만 누를 수 있고, 골프와 비행기가 있는 날을 적어 준다. 누르면 날짜 줄의 그날을 누른 것과 같다
+function calendar() {
+  const { from, to, tz } = S.trip, td = T.dayOf(T.now(), tz), sel = $('.days [aria-pressed=true]')?.dataset.d, ms = []; for (let d = from.slice(0, 8) + '01'; d <= to; d = T.addDay(d, 32).slice(0, 8) + '01') ms.push(d);
+  const what = d => { const a = S.items.filter(i => i.date === d); return a.some(i => i.type === 'golf') ? '골프' : a.some(i => i.type === 'flight') ? '항공' : ''; };
+  const cell = d => { const n = T.dnum(d), w = T.wday(d), c = w === '토' ? 'sat' : w === '일' ? 'sun' : ''; if (d < from || d > to) return `<span class="off num">${n}</span>`; const k = what(d); return `<button class="${c}${d === td ? ' td' : ''}" data-a="calgo" data-d="${d}" aria-pressed="${d === sel}" aria-label="${T.mnum(d)}월 ${n}일 ${w}요일${d === td ? ', 오늘' : ''}${k ? ', ' + k : ''}"><b class="num">${n}</b><small>${k}</small></button>`; };
+  sheet(ms.map(m => { const a = []; for (let d = m; d.slice(0, 7) === m.slice(0, 7); d = T.addDay(d, 1)) a.push(d); return `<h3>${m.slice(0, 4)}년 ${T.mnum(m)}월</h3><div class="cal">${[...'일월화수목금토'].map(w => `<i class="${w === '토' ? 'sat' : w === '일' ? 'sun' : ''}">${w}</i>`).join('')}${'<span></span>'.repeat(new Date(m + 'T00:00Z').getUTCDay())}${a.map(cell).join('')}</div>`; }).join('') + (td >= from && td <= to && td !== sel ? `<button class="btn p" style="margin-top:16px" data-a="calgo" data-d="${td}">오늘로 가기</button>` : ''));
+}
 export const acts = {
+  cal: calendar, calgo: b => { const d = b.dataset.d; closeSheet(); $(`.days [data-d="${d}"]`)?.click(); },
   // 일정 화면 맨 위 여행 이름: 다른 여행으로 바로 바꾸기
   tpick: () => { const t = T.now(); sheet('<h3>어느 여행을 볼까요?</h3>' + ['now', 'next', 'past'].flatMap(k => G.trips.filter(x => canSee(x) && D.status(x, t) === k).sort((a, b) => (a.from < b.from ? -1 : 1) * (k === 'past' ? -1 : 1))).map(x => `<button class="li" data-a="topen" data-id="${x.id}"${x.id === S.trip.id ? ' aria-current="true"' : ''}><span class="sp">${tag(x)} <b>${esc(x.name)}</b><small class="num">${span(x)}</small></span>${x.id === S.trip.id ? I('ok') : ''}</button>`).join('') + (isChief() ? '<button class="btn" style="margin-top:16px" data-a="tlist">여행 목록, 새 여행</button>' : '')); },
   tlist: () => go('#trips'),
-  topen: once(async (b, r) => { try { hush(); await openTrip(b.dataset.id); if (sheetOpen()) { closeSheet(); r(); scrollTo(0, 0); toast(`여행을 바꿨습니다: ${S.trip.name}`); } else location.hash = '#plan'; } catch { toast('여행을 열지 못했습니다. 다시 눌러 주세요.'); } }),
+  topen: once(async (b, r) => { try { hush(); await openTrip(b.dataset.id); if (sheetOpen()) { closeSheet(); r(false); scrollTo(0, 0); toast(`여행을 바꿨습니다: ${S.trip.name}`); } else location.hash = '#plan'; } catch { toast('여행을 열지 못했습니다. 다시 눌러 주세요.'); } }),
   tedit: once(async (b, r) => { try { hush(); await openTrip(b.dataset.id); } catch { toast('여행을 열지 못했습니다. 다시 눌러 주세요.'); return; } if (D.locked(S.trip, T.now())) { r(1); lockSheet(); } else location.hash = '#trip/edit'; }),
   unlock: async (b, r) => { if (await setOpen(true)) { closeSheet(); r(1); toast('이제 고칠 수 있습니다'); } },
   relock: async (b, r) => { if (await setOpen(false)) { r(1); toast('잠갔습니다'); } },

@@ -1,10 +1,10 @@
 // 영수증 읽기: 사진을 조금 줄여 서버로 보내고 받은 것을 정리한다. 돌려주는 것은 rcpread.js의 clean과 같다
 import { api, connected } from './sync.js';
-import { clean } from './rcpread.js';
+import { clean, race } from './rcpread.js';
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const url = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
 async function small(b) {
-  if (b.size < 350000) return b; const m = await createImageBitmap(b), k = Math.min(1, 1600 / Math.max(m.width, m.height)), c = document.createElement('canvas'); c.width = Math.round(m.width * k); c.height = Math.round(m.height * k);
+  if (b.size < 700000) return b; const m = await createImageBitmap(b), k = Math.min(1, 1600 / Math.max(m.width, m.height)), c = document.createElement('canvas'); c.width = Math.round(m.width * k); c.height = Math.round(m.height * k);
   c.getContext('2d').drawImage(m, 0, 0, c.width, c.height); m.close(); const s = await new Promise(r => c.toBlob(r, 'image/jpeg', .8)); return s && s.size < b.size ? s : b;
 }
 // 한꺼번에 세 장까지
@@ -13,7 +13,7 @@ export async function read(blob, tr, date, sample) {
   if (sample !== undefined) { await wait(2600); const s = SAMPLES[sample]; return s.blur ? { fail: 'blur', title: s.title, place: s.place, cat: s.cat } : { total: s.total, box: s.box, title: s.title, place: s.place, cat: s.cat, sure: true }; }
   if (!connected()) return { fail: 'off' };
   return turn(async () => {
-    try { const u = await url(await small(blob)), r = await api({ a: 'read', type: u.slice(5, u.indexOf(';')), b64: u.slice(u.indexOf(',') + 1), cur: tr.cur, country: tr.country, year: tr.from.slice(0, 4) }, 100000); return clean(r.j, tr, date, r.sure); }
+    try { const u = await url(await small(blob)), q = { a: 'read', type: u.slice(5, u.indexOf(';')), b64: u.slice(u.indexOf(',') + 1), cur: tr.cur, country: tr.country, year: tr.from.slice(0, 4) }, r = await race(from => api({ ...q, from }, 100000)); return clean(r.j, tr, date, r.sure); }
     catch (e) { console.warn('영수증 읽기', e.message, e.why || ''); return { fail: !e.code ? 'net' : ['nokey', 'busyai', 'badkey'].includes(e.code) ? e.code : e.code === 'auth' ? 'off' : 'error' }; }
   });
 }
