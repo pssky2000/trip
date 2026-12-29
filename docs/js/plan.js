@@ -46,10 +46,15 @@ export function naverRoute(st, and = droid()) {
 }
 export const dirUrl = (i, trip, and = droid()) => inKorea(i, trip) ? (i.lat && and ? nmap(np('d', i), nv(i.place)) : /naver\.(com|me)/.test(i.url || '') ? i.url : nv(i.place)) : i.gid ? `https://www.google.com/maps/dir/?api=1&destination=${q(i.place)}&destination_place_id=${q(i.gid)}` : i.url || `https://www.google.com/maps/dir/?api=1&destination=${q(pt(i))}`;
 export const nearUrl = (what, i, city = '', kr = false) => kr ? nv(city + ' ' + what) : i && i.lat ? `https://www.google.com/maps/search/${q(what)}/@${i.lat},${i.lng},15z` : `https://www.google.com/maps/search/?api=1&query=${q((city + ' ' + what).trim())}`;
-export function routeUrl(list) {
-  const p = list.filter(i => i.place).map(pt).filter((x, i, a) => x !== a[i - 1]);
-  if (p.length < 2) return p.length ? `https://www.google.com/maps/search/?api=1&query=${q(p[0])}` : '';
-  return `https://www.google.com/maps/dir/?api=1&origin=${q(p[0])}&destination=${q(p[p.length - 1])}` + (p.length > 2 ? `&waypoints=${q(p.slice(1, -1).slice(0, 9).join('|'))}` : '');
+// 구글 지도 앱에서 하루 길 보기. 구글 장소 번호를 알면 이름으로, 모르면 엉뚱한 곳이 나오지 않게 좌표로 연다
+const GURL = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.[a-z.]+|www\.google\.[a-z.]+\/maps)\//;
+export function routeUrl(list, gidOf = i => i.gid || '') {
+  const all = list.filter(i => i.place), away = all.filter(i => !i.home), p = (away.length ? away : all).map(i => { const g = gidOf(i); return { g, t: g ? i.place : pt(i), c: pt(i), u: i.url || '' }; }).filter((x, i, a) => !i || (x.c !== a[i - 1].c && !(x.g && x.g === a[i - 1].g)));
+  if (!p.length) return '';
+  const a = p[0], z = p.at(-1), id = (k, x) => x.g ? `&${k}=${q(x.g)}` : '';
+  if (p.length < 2) return !a.g && GURL.test(a.u) ? a.u : `https://www.google.com/maps/search/?api=1&query=${q(a.t)}${id('query_place_id', a)}`;
+  const w = p.slice(1, -1).slice(0, 9), ok = w.every(x => x.g); // 들르는 곳의 번호는 모두 알 때만 붙일 수 있다(순서가 같아야 함)
+  return `https://www.google.com/maps/dir/?api=1&origin=${q(a.t)}${id('origin_place_id', a)}&destination=${q(z.t)}${id('destination_place_id', z)}` + (w.length ? `&waypoints=${q(w.map(x => ok ? x.t.replace(/\|/g, ' ') : x.c).join('|'))}${ok ? `&waypoint_place_ids=${q(w.map(x => x.g).join('|'))}` : ''}` : '');
 }
 // 앱 안에 넣는 구글 지도(키 없이, 한글). 지금 태국 앱에서 쓰던 주소 방식을 옮김. 좌표로 넣어서 지도에는 구글이 아는 가까운 가게 이름이 나올 수 있다
 export function stops(list) {

@@ -1,5 +1,6 @@
 // 전체에서 여는 것: 스코어, 사진, 연락처, 번역, 교통
-import { S, change, members, uid, addPhoto, photo } from './store.js';
+import { G, S, change, members, uid, addPhoto, photo, readTrip } from './store.js';
+import { carried, tidyTel, missing } from './pubtel.js';
 import * as T from './time.js';
 import * as P from './plan.js';
 import * as R from './more.js';
@@ -64,7 +65,14 @@ const phoneTxt = p => p === '예시' ? '예시 번호' : p || '번호 없음', c
 export function tel(v) {
   const mine = S.vouchers.filter(x => x.kind === 'flight' && x.airline).map(x => x.airline), other = c => c.role === 'airline' && c.airline && mine.length && !mine.includes(c.airline); // 우리가 예약하지 않은 항공사
   const ed = !lock() && !isMember(), row = c => `<div class="ln ct"><${ed ? `button class="sp" data-a="cedit" data-id="${c.id}"` : 'span class="sp"'}><b>${esc(c.name)}</b><small>${esc([phoneTxt(c.phone), c.note].filter(Boolean).join(', '))}</small></${ed ? 'button' : 'span'}>${call(c.name, c.phone)}</div>`;
-  v.innerHTML = top('연락처') + `${solo(S.trip) ? '' : '<h2 class="sec">함께 간 사람</h2>'}${(solo(S.trip) ? [] : members()).map(m => `<div class="ln ct"><span class="sp"><b>${esc(m.name)}</b><small>${esc(phoneTxt(m.phone))}</small></span>${call(m.name, m.phone)}</div>`).join('')}` + GR.map(([t, ks]) => { const a = S.contacts.filter(c => (ks.includes(c.role) && !other(c)) || (t === '그 밖' && (other(c) || !ROLE.some(x => x[0] === c.role)))); return a.length ? `<h2 class="sec">${t}</h2>${a.map(row).join('')}` : ''; }).join('') + (ed ? `<button class="btn" style="margin-top:22px" data-a="cedit">${I('plus')}연락처 넣기</button>` : '');
+  v.innerHTML = top('연락처') + `${solo(S.trip) ? '' : '<h2 class="sec">함께 간 사람</h2>'}${(solo(S.trip) ? [] : members()).map(m => `<div class="ln ct"><span class="sp"><b>${esc(m.name)}</b><small>${esc(phoneTxt(m.phone))}</small></span>${call(m.name, m.phone)}</div>`).join('')}` + GR.map(([t, ks]) => { const a = S.contacts.filter(c => (ks.includes(c.role) && !other(c)) || (t === '그 밖' && (other(c) || !ROLE.some(x => x[0] === c.role)))); return a.length ? `<h2 class="sec">${t}</h2>${a.map(row).join('')}` : ''; }).join('') + (ed ? `<button class="btn" style="margin-top:22px" data-a="cedit">${I('plus')}연락처 넣기</button><div id="oldt"></div>` : '');
+  if (ed) oldTel().then(a => { const e = $('#oldt', v); if (e && a.length) e.innerHTML = `<button class="btn" style="margin-top:10px" data-a="oldtel">지난 여행 연락처 정리</button><p class="tip">지난 여행에서 딸려 온 연락처가 ${a.length}개 있습니다.</p>`; }).catch(e => console.warn('지난 연락처', e.message));
+}
+// 이 여행보다 먼저 간 같은 나라 여행에서 딸려 온 연락처
+async function oldTel() { const tr = S.trip, cs = S.contacts, o = await Promise.all(G.trips.filter(t => t.id !== tr.id && t.country === tr.country && t.from < tr.from).map(t => readTrip(t.id, 'contacts'))); return carried(tr, cs, o.flat()); }
+async function oldForm() {
+  const a = await oldTel(); if (!a.length) return void toast('정리할 연락처가 없습니다'); const m = missing(S.trip, S.contacts);
+  sheet(`<h3>지난 여행 연락처 정리</h3><p>표시된 연락처를 이 여행에서 뺍니다. 계속 쓸 것은 표시를 지워 주세요. 지난 여행에는 그대로 남습니다.</p><form data-f="oldtel">${a.map(c => `<label class="ck"><input type="checkbox" name="out" value="${esc(c.id)}" checked><span>${esc(c.name)} <span class="sub sm">${esc(phoneTxt(c.phone))}</span></span></label>`).join('')}${m.length ? `<p class="f">새로 넣을 공용 번호</p>${m.map(c => `<p>${esc(c.name)} <span class="sub sm num">${esc(c.phone)}</span></p>`).join('')}` : ''}<button class="btn p" style="margin-top:18px">정리하기</button></form>`);
 }
 function cForm(id) { const c = S.contacts.find(x => x.id === id) || { role: 'etc' }; sheet(`<h3>연락처 ${id ? '고치기' : '넣기'}</h3><form data-f="contact" data-id="${id || ''}" autocomplete="off"><label class="f">이름<input name="name" value="${esc(c.name)}" required maxlength="40"></label><label class="f">전화번호<input name="phone" type="${c.phone === '예시' ? 'text' : 'tel'}" value="${esc(c.phone)}" required></label><label class="f">어떤 곳<select name="role">${ROLE.map(([k, t]) => `<option value="${k}"${k === c.role ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label class="f">메모<input name="note" value="${esc(c.note)}" maxlength="60"></label><button class="btn p" style="margin-top:18px">저장</button></form>${id ? `<button class="btn r" data-a="cdel" data-id="${id}">연락처 지우기</button>` : ''}`); }
 
@@ -99,12 +107,13 @@ export function move(v) {
 export const acts = {
   sc: b => { if (mine(b.dataset.m)) scForm(b.dataset.id, b.dataset.m); }, phv: b => viewer(b.dataset.id),
   phdel: async (b, r) => { const p = S.pics.find(x => x.id === b.dataset.id); if (!p || lock() || (isMember() && p.by !== meId())) return; history.back(); await new Promise(k => setTimeout(k, 150)); commit(['pics'], () => { S.pics = S.pics.filter(x => x !== p); }, '사진을 지웠습니다', r); },
-  cedit: b => cForm(b.dataset.id), cdel: (b, r) => commit(['contacts'], () => { S.contacts = S.contacts.filter(c => c.id !== b.dataset.id); }, '연락처를 지웠습니다', r),
+  oldtel: () => oldForm(), cedit: b => cForm(b.dataset.id), cdel: (b, r) => commit(['contacts'], () => { S.contacts = S.contacts.filter(c => c.id !== b.dataset.id); }, '연락처를 지웠습니다', r),
   tdir: (b, r) => { rev = !!b.dataset.v; said = null; r(1); }, tcat: (b, r) => { const x = $('.tabs2').scrollLeft; cat = b.dataset.c1; r(1); const t = $('.tabs2'); t.scrollLeft = x; $('[aria-pressed=true]', t).scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, tsay: () => say(big || said?.a || ''), onphone: () => toast('폰에서 누르면 앱이 열립니다'),
   tbig: b => { const x = b.dataset.n === undefined ? [said.q, '', said.a] : THAI[cat][+b.dataset.n]; big = x[2]; sheet(`<p class="sub" style="margin-top:8px">${esc(x[0])}</p><p class="huge" lang="${lang()[0]}">${esc(x[2])}</p>${x[1] ? `<p class="how">${esc(x[1])}</p>` : ''}<button class="btn p" style="margin-top:18px" data-a="tsay">${I('say')}소리 듣기</button>`); }
 };
 export const forms = {
   score: (f, r) => { const { id, m } = f.dataset, x = R.readScore(f.out.value, f.inn.value, f.total.value), rd = R.rounds(S.items, S.scores).find(y => y.id === id); if (!mine(m)) return; if (x.err) return void toast(x.err); commit(['scores'], () => { S.scores = S.scores.filter(s => !(s.item === id && s.who === m)); if (!x.empty) S.scores.push({ id: uid(), item: id, date: rd.date, place: rd.place, who: m, ...x }); }, x.empty ? `${nameOf(m)} 점수를 지웠습니다` : `${nameOf(m)} 점수를 적었습니다`, r); },
+  oldtel: (f, r) => { const out = [...f.querySelectorAll('[name=out]:checked')].map(x => x.value), m = missing(S.trip, S.contacts).length; if (!out.length && !m) return void closeSheet(); commit(['contacts'], () => { S.contacts = tidyTel(S.trip, S.contacts, out); }, [out.length && `${out.length}개를 뺐습니다`, m && `공용 번호 ${m}개를 넣었습니다`].filter(Boolean).join(', '), r); },
   contact: (f, r) => { const id = f.dataset.id, n = { name: f.elements.name.value.trim(), phone: f.phone.value.trim(), role: f.role.value, note: f.note.value.trim() }; commit(['contacts'], () => { const c = S.contacts.find(x => x.id === id); if (c) Object.assign(c, n); else S.contacts.push({ id: uid(), ...n }); }, id ? '고쳤습니다' : '연락처를 넣었습니다', r); },
   talk: async f => {
     const t = f.t.value.trim(); if (!t) return; const my = ++asked, tid = S.trip.id, [l] = lang(), rv = rev, put = x => { if (my !== asked || tid !== S.trip.id) return; said = x; const e = $('#tres'); if (e) e.innerHTML = result(); }; big = '';

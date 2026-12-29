@@ -77,7 +77,7 @@ function mapHtml(list, wide) {
   if (st.every(kr)) { const u = P.naverRoute(st), m = K.ready(); return `${m ? '<div class="map" id="kmap"><p class="sub">지도를 여는 중입니다</p></div>' + pill(st) : ''}${u ? `<a class="btn${m ? '' : ' p'}" style="margin:10px 0" ${out(u)}>${st.length > 1 ? '네이버지도에서 동선 보기' : '네이버지도에서 보기'}</a>` : ''}${stopRows(st, none, wide)}`; }
   if (!navigator.onLine) return '<div class="map"><p class="sub">인터넷이 연결되지 않아 지도를 볼 수 없습니다.</p></div>';
   return `<div class="map"><iframe src="${esc(P.embedUrl(spot ? [st[spot - 1]] : st))}" title="구글 지도, 이날 들르는 곳" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div>${pill(st)}
-<a class="btn" style="margin:10px 0" ${out(P.routeUrl(list))}>구글 지도 앱에서 보기</a>
+<a class="btn" style="margin:10px 0" ${out(P.routeUrl(list, gidOf))}>구글 지도 앱에서 보기</a>
 ${stopRows(st, none, wide)}`;
 }
 

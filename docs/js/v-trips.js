@@ -3,7 +3,8 @@ import { G, S, openTrip, readTrip, saveTrip, dropTrip, uid } from './store.js';
 import { canSee, isChief, chiefOf } from './me.js';
 import * as T from './time.js';
 import * as D from './data.js';
-import { LANDS, OTHER, DIFF, helpOf, diffTz, diffTxt } from './lands.js';
+import { LANDS, OTHER, DIFF, diffTz, diffTxt } from './lands.js';
+import { freshTel } from './pubtel.js';
 import { I, $, esc, go, sheet, closeSheet, sheetOpen, toast, hush } from './ui.js';
 const back = (h, t) => `<a class="back" href="${h}">${I('l')}${t}</a>`;
 const span = t => `${t.from.slice(0, 4)}년 ${T.mnum(t.from)}월 ${T.dnum(t.from)}일부터 ${T.mnum(t.from) === T.mnum(t.to) ? '' : T.mnum(t.to) + '월 '}${T.dnum(t.to)}일`;
@@ -118,12 +119,12 @@ export const forms = {
     if (old && old.country !== land) Object.assign(tr, { airport: '', airportName: '' });
     if (!old && D.status(tr, T.now()) === 'past') tr.open = true; // 지난 여행을 새로 적어 넣는 중
     try {
-      let data = null, from = null;
-      if (!old) { from = G.trips.filter(t => t.country === land).sort((a, b) => a.to > b.to ? -1 : 1)[0]; const cs = from ? (await readTrip(from.id, 'contacts')).filter(c => c.role !== 'hotel') : []; if (!cs.length) from = null; data = { ...D.empty(), contacts: cs.some(c => c.role === 'help') ? cs : [...cs, ...helpOf(land)] }; }
+      let data = null;
+      if (!old) { const from = G.trips.filter(t => t.country === land).sort((a, b) => a.to > b.to ? -1 : 1)[0]; data = { ...D.empty(), contacts: freshTel(tr, from ? await readTrip(from.id, 'contacts') : []) }; }
       const was = new Map(x.was.map(p => [p.id, JSON.stringify(p)])), mine = new Map(x.people.filter(p => JSON.stringify(p) !== was.get(p.id)).map(p => [p.id, p])), ppl = [...G.people.map(p => mine.get(p.id) || p), ...[...mine.values()].filter(p => !G.people.some(q => q.id === p.id))];
       tr.members = tr.members.map(m => { const o = old?.members.find(y => y.id === m.id); return o ? { ...m, ticket: o.ticket } : m; });
       await saveTrip(tr, ppl, data); await openTrip(tr.id); F = null; location.replace('#plan');
-      toast(old ? '저장했습니다' : from ? `여행을 만들고 ${from.name}의 연락처를 가져왔습니다` : '여행을 만들었습니다');
+      toast(old ? '저장했습니다' : '여행을 만들었습니다');
     } catch (e) { console.error(e); toast('저장하지 못했습니다. 폰의 저장 공간을 확인해 주세요.'); }
   })
 };
