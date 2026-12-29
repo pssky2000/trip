@@ -4,7 +4,7 @@ import { canSee, isChief, chiefOf } from './me.js';
 import * as T from './time.js';
 import * as D from './data.js';
 import { LANDS, OTHER, DIFF, diffTz, diffTxt } from './lands.js';
-import { freshTel } from './pubtel.js';
+import { freshTel, moveTel } from './pubtel.js';
 import { I, $, esc, go, sheet, closeSheet, sheetOpen, toast, hush } from './ui.js';
 const back = (h, t) => `<a class="back" href="${h}">${I('l')}${t}</a>`;
 const span = t => `${t.from.slice(0, 4)}년 ${T.mnum(t.from)}월 ${T.dnum(t.from)}일부터 ${T.mnum(t.from) === T.mnum(t.to) ? '' : T.mnum(t.to) + '월 '}${T.dnum(t.to)}일`;
@@ -121,6 +121,7 @@ export const forms = {
     try {
       let data = null;
       if (!old) { const from = G.trips.filter(t => t.country === land).sort((a, b) => a.to > b.to ? -1 : 1)[0]; data = { ...D.empty(), contacts: freshTel(tr, from ? await readTrip(from.id, 'contacts') : []) }; }
+      else if (old.country !== tr.country || (old.city || '') !== (tr.city || '') || old.name !== tr.name) { const cs = await readTrip(old.id, 'contacts'), c = moveTel(old, tr, structuredClone(cs)); if (JSON.stringify(c) !== JSON.stringify(cs)) data = { contacts: c }; }
       const was = new Map(x.was.map(p => [p.id, JSON.stringify(p)])), mine = new Map(x.people.filter(p => JSON.stringify(p) !== was.get(p.id)).map(p => [p.id, p])), ppl = [...G.people.map(p => mine.get(p.id) || p), ...[...mine.values()].filter(p => !G.people.some(q => q.id === p.id))];
       tr.members = tr.members.map(m => { const o = old?.members.find(y => y.id === m.id); return o ? { ...m, ticket: o.ticket } : m; });
       await saveTrip(tr, ppl, data); await openTrip(tr.id); F = null; location.replace('#plan');

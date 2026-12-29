@@ -12,23 +12,63 @@ const JP = [
   ['주요코하마 총영사관', '+81-45-621-4531', '요코하마 가나가와 시즈오카 야마나시 하코네 가마쿠라'],
   ['주히로시마 총영사관', '+81-82-505-2100', '히로시마 시마네 야마구치 에히메 마쓰야마 마츠야마 고치 미야지마', { note: '평일 08:45~17:30, 점심 12~13시', hours: { days: [1, 2, 3, 4, 5], from: '08:45', to: '17:30', tz: 'Asia/Tokyo' } }],
   ['주후쿠오카 총영사관', '+81-92-771-0461', '후쿠오카 기타큐슈 사가 나가사키 대마도 쓰시마 오이타 벳푸 유후인 구마모토 미야자키 가고시마 오키나와 나하']
-].map(([name, phone, where, o], n) => ({ where: where.split(' '), c: { id: 'jp' + n, role: 'embassy', name, phone, note: '밤과 휴일에는 영사콜센터로', ...o } }));
-const inTxt = s => { const w = String(s || '').split(/[^가-힣]+/).filter(Boolean); return JP.filter(x => x.where.some(k => w.some(t => t.startsWith(k)))).map(x => structuredClone(x.c)); };
-// 도시에 맞는 공관. 도시를 비웠거나 모르는 곳이면 여행 이름에서 찾고, 그래도 없으면 넣지 않는다
-export const officeOf = (land, city, name = '') => land !== '일본' ? [] : inTxt(city).length ? inTxt(city) : inTxt(name);
+];
+// 다른 나라의 공관. 외교부 공관별 누리집의 대표전화(2026-12-29 확인). '*'은 도시를 모를 때 넣는 곳
+const ETC = {
+  태국: [['주태국 대사관', '+66-2-481-6000', '*']],
+  대만: [['주타이베이 대표부', '+886-2-2758-8320', '*']],
+  싱가포르: [['주싱가포르 대사관', '+65-6256-1188', '*']],
+  괌: [['주하갓냐 출장소(괌)', '+1-671-647-6488', '*']],
+  베트남: [
+    ['주베트남 대사관(하노이)', '+84-24-3771-0404', '* 하노이 하롱 할롱 사파 닌빈 하이퐁 꽝찌'],
+    ['주다낭 총영사관', '+84-23-6356-6100', '다낭 호이안 후에 꽝남 꽝응아이 바나힐'],
+    ['주호치민 총영사관', '+84-28-3822-5757', '호치민 호찌민 사이공 나트랑 냐짱 달랏 푸꾸옥 무이네 판티엣 붕따우 꾸이년 껀터 캄란 깜라인']],
+  필리핀: [
+    ['주필리핀 대사관(마닐라)', '+63-2-8856-9210', '* 마닐라 클락 앙헬레스 수빅 바기오 팔라완'],
+    ['주세부 분관', '+63-32-231-1516', '세부 막탄 보홀 보라카이']],
+  말레이시아: [
+    ['주말레이시아 대사관', '+60-3-4251-2336', '* 쿠알라룸푸르 랑카위 페낭 조호르 말라카'],
+    ['주코타키나발루 분관', '+60-88-206-110', '코타키나발루 사바 사라왁 쿠칭']],
+  중국: [
+    ['주중국 대사관(베이징)', '+86-10-8531-0700', '* 베이징 북경 톈진 천진 허베이 하북 내몽고 칭하이 신장 티베트'],
+    ['주홍콩 총영사관', '+852-2529-4141', '홍콩 마카오'],
+    ['주상하이 총영사관', '+86-21-6295-5000', '상하이 상해 항저우 항주 쑤저우 난징 남경 황산 안후이 안휘 장쑤 강소 저장성 절강'],
+    ['주칭다오 총영사관', '+86-532-8897-6001', '칭다오 청도 옌타이 연태 웨이하이 산둥 산동'],
+    ['주선양 총영사관', '+86-24-2385-3388', '선양 심양 하얼빈 창춘 장춘 옌지 연길 백두산 장백산 헤이룽장 흑룡강 지린 길림'],
+    ['주다롄 출장소', '+86-411-8235-6288', '다롄 대련'],
+    ['주광저우 총영사관', '+86-20-2919-2999', '광저우 광주 선전 심천 하이난 해남 싼야 샤먼 구이린 계림 광둥 광동 푸젠 복건'],
+    ['주청두 총영사관', '+86-28-8616-5800', '청두 성도 충칭 중경 쿤밍 곤명 리장 여강 구채구 주자이거우 쓰촨 사천 윈난 운남 구이저우 귀주'],
+    ['주시안 총영사관', '+86-29-8835-1001', '시안 서안 둔황 돈황 란저우 간쑤 감숙'],
+    ['주우한 총영사관', '+86-27-8556-1085', '우한 무한 장자제 장가계 창사 장사 정저우 정주 뤄양 낙양 후베이 호북 후난 호남']]
+};
+const mk = (a, k) => a.map(([name, phone, where, o], n) => ({ where: where.split(' '), c: { id: k + n, role: 'embassy', name, phone, note: '밤과 휴일에는 영사콜센터로', ...o } }));
+const OFF = { 일본: mk(JP, 'jp'), ...Object.fromEntries(Object.entries(ETC).map(([k, a], n) => [k, mk(a, 'of' + n + '_')])) };
+const inTxt = (a, s) => { const w = String(s || '').split(/[^가-힣]+/).filter(Boolean); return a.filter(x => x.where.some(k => w.some(t => t.startsWith(k)))).map(x => structuredClone(x.c)); };
+// 도시에 맞는 공관. 도시를 비웠거나 모르는 곳이면 여행 이름에서 찾는다. 그래도 없으면 '*'(일본에는 없음)
+export function officeOf(land, city, name = '') {
+  const a = OFF[land] || [], c = inTxt(a, city), n = c.length ? c : inTxt(a, name); return n.length ? n : a.filter(x => x.where[0] === '*').map(x => structuredClone(x.c));
+}
+// 도시마다 맡은 공관이 다른 나라인지. 그런 나라에서는 지난 여행의 공관 번호를 가져오지 않는다
+const split = land => (OFF[land]?.length || 0) > 1;
 const tail = p => String(p || '').replace(/\D/g, '').slice(-8), same = (a, b) => !!tail(a.phone) && tail(a.phone) === tail(b.phone);
 // 나라 어디서나 쓰는 짧은 긴급 번호(예: 관광경찰 1155)
 const short = c => c.role === 'help' && /^\d{2,5}$/.test(String(c.phone || '').trim());
 const add = (list, more) => { more.forEach(c => { if (!list.some(x => same(x, c))) list.push(c); }); return list; };
 const base = tr => [...helpOf(tr.country), ...officeOf(tr.country, tr.city, tr.name)];
 // 새 여행의 연락처: 공용 번호만. 가이드·여행사·차·보험처럼 그 여행에만 맞는 것은 지난 여행에서 가져오지 않는다
-// 일본은 도시마다 맡은 공관이 달라 대사관 번호도 가져오지 않는다
-export const freshTel = (tr, old = []) => add(base(tr), structuredClone(old.filter(c => short(c) || (c.role === 'embassy' && tr.country !== '일본'))));
+export const freshTel = (tr, old = []) => add(base(tr), structuredClone(old.filter(c => short(c) || (c.role === 'embassy' && !split(tr.country)))));
 // 이미 만든 여행에 지난 여행에서 딸려 온 것. 예전에는 번호표(id)까지 그대로 옮겨서 그것으로 알아본다
 export function carried(tr, cs, olds) {
   const pub = base(tr);
-  return cs.filter(c => !short(c) && !pub.some(p => same(p, c)) && !(c.role === 'embassy' && tr.country !== '일본') && olds.some(o => o.id === c.id && (o.name === c.name || same(o, c))));
+  return cs.filter(c => !short(c) && !pub.some(p => same(p, c)) && !(c.role === 'embassy' && !split(tr.country)) && olds.some(o => o.id === c.id && (o.name === c.name || same(o, c))));
 }
 // 고른 것을 빼고 빠진 공용 번호를 채운다
 export const tidyTel = (tr, cs, out) => add(cs.filter(c => !out.includes(c.id)), base(tr));
 export const missing = (tr, cs) => base(tr).filter(c => !cs.some(x => same(x, c)));
+// 나라나 도시를 바꿨을 때 공용 번호 맞추기. 앱이 넣은 그대로인 것만 바꾸고, 손으로 넣거나 고친 것과 일부러 지운 것은 그대로 둔다
+export function moveTel(was, tr, cs) {
+  const a = base(was), b = base(tr), has = (l, c) => l.some(x => x.name === c.name && x.phone === c.phone);
+  const keep = cs.filter(c => !a.some(x => x.id === c.id && x.name === c.name && x.phone === c.phone) || has(b, c)), more = b.filter(c => !has(a, c));
+  more.forEach(c => { while (keep.some(x => x.id === c.id)) c.id += '_'; });
+  return add(keep, more);
+}

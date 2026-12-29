@@ -67,7 +67,7 @@ export async function save(...keys) {
 // 여행과 사람을 함께 고친다. 실패하면 메모리도 그대로
 export const saveTrip = (tr, people, data) => solo(async () => {
   const trips = G.trips.some(x => x.id === tr.id) ? G.trips.map(x => x.id === tr.id ? tr : x) : [...G.trips, tr];
-  await tx('readwrite', s => { s.put(trips, 'trips'); s.put(people, 'people'); if (data) PER_TRIP.forEach(k => s.put(data[k], `${tr.id}/${k}`)); });
+  await tx('readwrite', s => { s.put(trips, 'trips'); s.put(people, 'people'); if (data) PER_TRIP.forEach(k => k in data && s.put(data[k], `${tr.id}/${k}`)); });
   G.trips = trips; G.people = people; if (S.trip?.id === tr.id) S.trip = tr;
 });
 export const dropTrip = id => solo(async () => {

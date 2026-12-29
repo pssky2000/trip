@@ -1,5 +1,6 @@
 // 일정 규칙(화면과 떨어진 순수 계산)
 import { sortMin, epoch, hhmm, mins } from './time.js';
+import { askText } from './where.js';
 export const dayItems = (items, d) => items.filter(i => i.date === d).sort((a, b) => sortMin(a.time) - sortMin(b.time) || (a.id < b.id ? -1 : 1));
 export const tzOf = (it, trip) => it.home ? trip.homeTz : trip.tz;
 export const at = (it, trip) => epoch(it.date, it.time, tzOf(it, trip));
@@ -55,6 +56,13 @@ export function routeUrl(list, gidOf = i => i.gid || '') {
   if (p.length < 2) return !a.g && GURL.test(a.u) ? a.u : `https://www.google.com/maps/search/?api=1&query=${q(a.t)}${id('query_place_id', a)}`;
   const w = p.slice(1, -1).slice(0, 9), ok = w.every(x => x.g); // 들르는 곳의 번호는 모두 알 때만 붙일 수 있다(순서가 같아야 함)
   return `https://www.google.com/maps/dir/?api=1&origin=${q(a.t)}${id('origin_place_id', a)}&destination=${q(z.t)}${id('destination_place_id', z)}` + (w.length ? `&waypoints=${q(w.map(x => ok ? x.t.replace(/\|/g, ' ') : x.c).join('|'))}${ok ? `&waypoint_place_ids=${q(w.map(x => x.g).join('|'))}` : ''}` : '');
+}
+// 그 장소만 지도에서 보기. 이름만 아는 곳은 도시를 붙여 찾고, 이름이 없으면 보낸 링크로 연다
+export function placeUrl(i, trip, gidOf) {
+  const t = askText(i, trip || {});
+  if (inKorea(i, trip)) return /naver\.(com|me)/.test(i.url || '') ? i.url : t ? nv(i.place) : i.url || nv(pt(i));
+  if (!i.lat && !t && i.url) return i.url;
+  return routeUrl([i.lat || gidOf?.(i) ? i : { ...i, place: t || i.place }], gidOf);
 }
 // 앱 안에 넣는 구글 지도(키 없이, 한글). 지금 태국 앱에서 쓰던 주소 방식을 옮김. 좌표로 넣어서 지도에는 구글이 아는 가까운 가게 이름이 나올 수 있다
 export function stops(list) {
