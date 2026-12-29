@@ -36,3 +36,10 @@ export function rank(places, base, t, now, tz, type) {
   }).sort((a, b) => b.pt - a.pt);
   return { open: [...all.filter(p => p.o?.on), ...all.filter(p => !p.o)], shut: all.filter(p => p.o && !p.o.on) };
 }
+// 어디를 기준으로 찾을지. 정한 장소가 있으면 그곳, 없거나 위치를 모르면 앞 일정(앞에 없으면 그날 다른 일정). day는 그날 일정을 시각 순서로
+export function bases(day, i, name = x => x.place) {
+  const has = x => x.lat && !x.home, n = day.indexOf(i), prev = day.slice(0, n).reverse().find(has), other = prev || day.slice(n + 1).find(has), pt = (k, tag, x) => ({ k, tag, lat: x.lat, lng: x.lng, name: name(x) });
+  const o = []; if (i.place && i.lat) o.push(pt('self', '이 일정', i));
+  if (other && (prev || !o.length) && !(o.length && km(o[0], other) < .05)) o.push(pt('prev', prev ? '앞 일정' : '다른 일정', other));
+  return o;
+}

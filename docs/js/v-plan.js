@@ -105,8 +105,8 @@ ${mine.length ? `<p class="f">이번 여행에 있는 곳</p><div class="chips">
 let nr = null; const kept = new Map();
 const WHY = { off: '앱을 서버에 연결해야 찾을 수 있습니다. [전체]의 [폰·컴퓨터 함께 쓰기]에서 연결해 주세요.', nokey: '장소 찾기 열쇠가 아직 없습니다. 구글 시트의 [여행 앱] 메뉴에서 [장소 찾기 열쇠 넣기]를 눌러 주세요.', badkey: '장소 찾기 열쇠가 맞지 않습니다. 구글 시트에서 다시 넣어 주세요.', limit: '오늘 찾을 수 있는 횟수를 다 썼습니다. 돈이 나가지 않게 하루 25번에서 멈춥니다.', limitm: '이번 달에 찾을 수 있는 횟수를 다 썼습니다. 돈이 나가지 않게 한 달 600번에서 멈춥니다.', net: '인터넷이 연결되지 않아 찾지 못했습니다.', noloc: '지금 계신 곳을 알 수 없습니다. 폰의 위치가 켜져 있는지 확인해 주세요.', busyai: '구글이 답하지 않습니다. 잠시 뒤 다시 찾아 주세요.' };
 function near(id) {
-  const i = find(id), d = P.dayItems(S.items, i.date), has = x => x.lat && !x.home, prev = d.slice(0, d.indexOf(i)).reverse().find(has) || (has(i) ? i : d.find(has));
-  nr = { id, sub: '', base: prev ? { lat: prev.lat, lng: prev.lng, name: prev.place || title(prev) } : null, me: !prev, more: false, r: null, n: 0 }; look();
+  const i = find(id), bs = N.bases(P.dayItems(S.items, i.date), i, x => x.place || title(x));
+  nr = { id, sub: '', bs, base: bs[0] || null, me: !bs.length, more: false, r: null, n: 0 }; look();
 }
 const here = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lng: p.coords.longitude, name: '' }), () => no({ code: 'noloc' }), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }) : no({ code: 'noloc' }));
 async function look() {
@@ -126,7 +126,7 @@ const spotRow = p => `<button class="ln" data-a="npick" data-p="${esc(p.id)}"><s
 function nearSheet() {
   const w = nr, i = find(w.id), nm = N.nameOf(i.type), r = w.r, b = w.at || w.base, tz = P.tzOf(i, S.trip);
   sheet(`<h3 id="near">근처 ${nm}</h3><p class="sub">${r && !inn() ? `${T.clockOf(w.when, tz)}에 문 여는 곳부터` : `${esc(i.time)} ${esc(title(i))}`}</p>
-${w.base ? `<div class="chips two"><button data-a="nbase" aria-pressed="${!w.me}"><span class="ell">${esc(w.base.name)}</span></button><button data-a="nbase" data-me="1" aria-pressed="${w.me}">지금 내 위치</button></div>` : ''}
+${w.bs.length ? `<p class="f">어디 근처에서 찾을까요?</p><div class="chips two from" style="grid-template-columns:repeat(${w.bs.length + 1},minmax(0,1fr))">${w.bs.map(x => `<button data-a="nbase" data-k="${x.k}" aria-pressed="${!w.me && w.base === x}"><small>${x.tag}</small><span class="ell">${esc(x.name)}</span></button>`).join('')}<button data-a="nbase" data-k="me" aria-pressed="${w.me}"><small>지금</small><span>내 위치</span></button></div>` : ''}${needSpot(i) && w.bs.length && !w.me ? `<p class="tip">${esc(i.place)}의 위치를 몰라 ${w.base.tag} 근처에서 찾습니다. 일정에서 [지도에서 위치 찾기]를 하면 그 근처에서 찾습니다.</p>` : ''}
 ${N.kindOf(i.type) === 'meal' ? `<div class="chips four">${N.foods(S.trip.country).map(([k, t]) => `<button data-a="nsub" data-k="${k}" aria-pressed="${w.sub === k}">${t}</button>`).join('')}</div>` : ''}
 ${w.err ? `<p class="warn">${esc(w.err)}</p>` : !r ? '<div class="wait"><i class="spin"></i><b>찾는 중입니다</b></div>' : `<div class="spots">${r.open.map(spotRow).join('') || '<p class="blank">그 시각에 문 여는 곳을 찾지 못했습니다.</p>'}${r.shut.length ? `<button class="more" data-a="nmore">그 시각에 닫는 곳 ${r.shut.length}개 ${w.more ? '접기' : '보기'}</button>${w.more ? r.shut.map(spotRow).join('') : ''}` : ''}</div><p class="gm" translate="no">Google Maps</p>`}
 <div class="btns" style="margin-top:14px"><a class="btn" ${out(P.nearUrl(nm, b, S.trip.city || S.trip.country, kr(b || w)))}>${P.mapName(kr(b || w))}</a><button class="btn" data-a="swap" data-id="${w.id}">직접 적기</button></div>`);
@@ -183,7 +183,7 @@ export const acts = {
   kind: b => { b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('[name=type]', b.form || b.closest('form')).value = b.dataset.k; },
   doLate: (b, r) => { const p = P.shiftPlan(S.items, b.dataset.id, +b.dataset.n), m = b.dataset.one ? p.move.slice(0, 1) : p.move; commit(() => m.forEach(x => { const i = find(x.id); i.time = x.to; i.end = x.end; }), `일정 ${m.length}개를 옮겼습니다`, r); },
   swapTo: (b, r) => { const x = find(b.dataset.from); commit(() => Object.assign(find(b.dataset.id), { place: x.place, lat: x.lat, lng: x.lng, url: x.url || '', gid: x.gid || '', phone: x.phone || '', v: '' }), '장소를 바꿨습니다', r); },
-  near: b => near(b.dataset.id), nbase: b => { const me = !!b.dataset.me; if (nr.me === me && !nr.err) return; nr.me = me; look(); }, nsub: b => { if (nr.sub === b.dataset.k && !nr.err) return; nr.sub = b.dataset.k; look(); },
+  near: b => near(b.dataset.id), nbase: b => { const k = b.dataset.k, me = k === 'me', x = nr.bs.find(y => y.k === k) || nr.base; if (nr.me === me && nr.base === x && !nr.err) return; nr.me = me; nr.base = x; nr.at = null; look(); }, nsub: b => { if (nr.sub === b.dataset.k && !nr.err) return; nr.sub = b.dataset.k; look(); },
   nmore: () => { nr.more = !nr.more; const y = $('#sheet').scrollTop; nearSheet(); $('#sheet').scrollTop = y; }, npick: b => { nr.y = $('#sheet').scrollTop; pickSheet(b.dataset.p); }, nback: () => { nearSheet(); $('#sheet').scrollTop = nr.y || 0; },
   nput: (b, r) => { const p = [...nr.r.open, ...nr.r.shut].find(x => x.id === b.dataset.p), i = find(nr.id), was = i.place; commit(() => Object.assign(find(nr.id), { place: p.name, lat: p.lat, lng: p.lng, url: p.url, gid: p.id, phone: p.tel, v: '' }), was ? '장소를 바꿨습니다' : '장소를 정했습니다', r); },
   wfind: b => where(b.dataset.id),

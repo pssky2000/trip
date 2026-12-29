@@ -240,3 +240,5 @@ dl .mt{grid-column:1/-1;border-bottom:0;min-height:0;padding:12px 0 4px}dl .mm{g
 .paid summary>.num{padding-right:3.3px}
 @media(max-width:359px){.days,.tt{margin-left:-16px;margin-right:-16px}}
 .rest dd{white-space:nowrap}.rest dt{padding-right:10px}
+/* 근처 찾기 기준: 작은 이름표 아래에 장소 이름(두 줄까지) */
+.chips.from>*{flex-direction:column;min-height:64px;padding:6px 4px;min-width:0;line-height:1.25;font-size:17px;word-break:keep-all;overflow-wrap:anywhere}.chips.from small{font-size:14px;font-weight:500;color:inherit}.chips.from .ell{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
