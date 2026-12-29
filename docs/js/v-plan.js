@@ -106,7 +106,7 @@ let nr = null; const kept = new Map();
 const WHY = { off: '앱을 서버에 연결해야 찾을 수 있습니다. [전체]의 [폰·컴퓨터 함께 쓰기]에서 연결해 주세요.', nokey: '장소 찾기 열쇠가 아직 없습니다. 구글 시트의 [여행 앱] 메뉴에서 [장소 찾기 열쇠 넣기]를 눌러 주세요.', badkey: '장소 찾기 열쇠가 맞지 않습니다. 구글 시트에서 다시 넣어 주세요.', limit: '오늘 찾을 수 있는 횟수를 다 썼습니다. 돈이 나가지 않게 하루 25번에서 멈춥니다.', limitm: '이번 달에 찾을 수 있는 횟수를 다 썼습니다. 돈이 나가지 않게 한 달 600번에서 멈춥니다.', net: '인터넷이 연결되지 않아 찾지 못했습니다.', noloc: '지금 계신 곳을 알 수 없습니다. 폰의 위치가 켜져 있는지 확인해 주세요.', busyai: '구글이 답하지 않습니다. 잠시 뒤 다시 찾아 주세요.' };
 function near(id) {
   const i = find(id), bs = N.bases(P.dayItems(S.items, i.date), i, x => x.place || title(x));
-  nr = { id, sub: '', bs, base: bs[0] || null, me: !bs.length, more: false, r: null, n: 0 }; look();
+  nr = { id, sub: '', bs, base: N.firstOf(bs), me: !bs.length, more: false, r: null, n: 0 }; look();
 }
 const here = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lng: p.coords.longitude, name: '' }), () => no({ code: 'noloc' }), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }) : no({ code: 'noloc' }));
 async function look() {
