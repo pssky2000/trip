@@ -6,6 +6,7 @@ import { status, locked } from './data.js';
 import { isMember, isChief } from './me.js';
 import { bar, dayBar } from './v-trips.js';
 import * as N from './near.js';
+import { needSpot, askText } from './where.js';
 import { spentAt } from './v-money.js';
 import * as K from './v-kmap.js';
 import { hero, fillHero, hgo, gidOf } from './v-place.js';
@@ -71,7 +72,7 @@ const stopRows = (st, none, wide) => `${wide ? `<div class="lg">${st.map((s, n) 
 const pill = st => spot ? `<div class="pill"><b>${spot}. ${esc(st[spot - 1].name)}</b><button data-a="spot" data-n="0">전체 길 보기</button></div>` : '';
 function mapHtml(list, wide) {
   const st = P.stops(list).map(s => ({ ...s, gid: s.gid || gidOf(find(s.ids[0])) })), none = new Set(list.filter(i => i.place && !i.lat).map(i => i.place)).size;
-  if (!st.length) return '<p class="tip">위치를 아는 일정이 없어 지도는 없습니다.</p>';
+  if (!st.length) return `<p class="tip">위치를 아는 일정이 없어 지도는 없습니다.${!lock() && list.some(needSpot) ? ' 일정을 누르고 [지도에서 위치 찾기]를 눌러 주세요.' : ''}</p>`;
   // 네이버지도는 열쇠 없이 앱 안에 끼워 넣을 수 없어 단추로 연다
   if (st.every(kr)) { const u = P.naverRoute(st), m = K.ready(); return `${m ? '<div class="map" id="kmap"><p class="sub">지도를 여는 중입니다</p></div>' + pill(st) : ''}${u ? `<a class="btn${m ? '' : ' p'}" style="margin:10px 0" ${out(u)}>${st.length > 1 ? '네이버지도에서 동선 보기' : '네이버지도에서 보기'}</a>` : ''}${stopRows(st, none, wide)}`; }
   if (!navigator.onLine) return '<div class="map"><p class="sub">인터넷이 연결되지 않아 지도를 볼 수 없습니다.</p></div>';
@@ -83,7 +84,7 @@ ${stopRows(st, none, wide)}`;
 function detail(id) {
   const i = find(id), L = lock();
   sheet(`${hero(i)}<h3>${esc(title(i))}</h3><dl><dt>시각</dt><dd class="num">${T.dnum(i.date)}일 ${esc(i.time || '미정')}${i.end ? '부터 ' + esc(i.end) : ''}</dd>${under(i) ? `<dt>${title(i) === i.title ? '장소' : '할 일'}</dt><dd>${esc(under(i))}</dd>` : ''}${i.memo ? `<dt class="mt">메모</dt><dd class="mm">${memoHtml(i.memo)}</dd>` : ''}</dl>
-<div class="btns ${i.v || i.phone ? (i.v && i.phone ? 'three' : '') : ''}">${i.v ? `<button class="btn" data-a="vgo" data-id="${i.v}">${I('tic')}바우처</button>` : ''}${i.place ? `<a class="btn" ${out(P.dirUrl(i, S.trip))}>${I('way')}길찾기</a>` : ''}${i.phone ? `<a class="btn" ${telAttr(i.phone)}>${I('tel')}전화</a>` : ''}${!L && !i.v && !i.phone ? `<button class="btn" data-a="swap" data-id="${id}">${I('swap')}장소 ${i.place ? '바꾸기' : '정하기'}</button>` : ''}</div>${spentAt(i)}
+<div class="btns ${i.v || i.phone ? (i.v && i.phone ? 'three' : '') : ''}">${i.v ? `<button class="btn" data-a="vgo" data-id="${i.v}">${I('tic')}바우처</button>` : ''}${i.place ? `<a class="btn" ${out(P.dirUrl(i, S.trip))}>${I('way')}길찾기</a>` : ''}${i.phone ? `<a class="btn" ${telAttr(i.phone)}>${I('tel')}전화</a>` : ''}${!L && !i.v && !i.phone ? `<button class="btn" data-a="swap" data-id="${id}">${I('swap')}장소 ${i.place ? '바꾸기' : '정하기'}</button>` : ''}</div>${!L && needSpot(i) ? `<button class="btn" style="margin-top:10px" data-a="wfind" data-id="${id}">${I('pin')}지도에서 위치 찾기</button>` : ''}${spentAt(i)}
 ${L || i.fixed || T.mins(i.time) === null ? '' : `<p class="f">시각 옮기기</p><div class="chips g2">${[[-30, '30분 당기기'], [10, '10분 늦추기'], [30, '30분 늦추기'], [60, '1시간 늦추기']].map(([n, t]) => `<button data-a="late" data-id="${id}" data-n="${n}">${t}</button>`).join('')}</div>`}
 ${L ? '' : `<div class="btns" style="margin-top:18px">${i.v || i.phone ? `<button class="btn" data-a="swap" data-id="${id}">${I('swap')}장소 바꾸기</button>` : ''}<button class="btn"${i.v || i.phone ? '' : ' style="grid-column:1/-1"'} data-a="edit" data-id="${id}">${I('pen')}고치기</button></div><button class="btn r" data-a="del" data-id="${id}">일정 지우기</button>`}`);
   fillHero();
@@ -135,6 +136,25 @@ function pickSheet(pid) {
   sheet(`<h3>${esc(p.name)}</h3>${p.o && !p.o.on ? `<p class="warn">${T.clockOf(w.when, P.tzOf(i, S.trip))}에는 문을 열지 않습니다.</p>` : ''}<dl>${p.raw ? `<dt>현지 이름</dt><dd>${esc(p.raw)}</dd>` : ''}${p.what ? `<dt>종류</dt><dd>${esc(p.what)}</dd>` : ''}${inn() ? '' : `<dt>영업</dt><dd>${esc(N.openTxt(p.o))}</dd>`}<dt>거리</dt><dd class="num">${w.at.name ? `${esc(w.at.name)}에서 ` : '지금 계신 곳에서 '}${N.far(p.km)}</dd>${p.r ? `<dt>별점</dt><dd class="num">${p.r.toFixed(1)} (${p.n.toLocaleString()}명)</dd>` : ''}</dl><p class="gm" translate="no">Google Maps</p>
 <div class="btns"${p.tel ? '' : ' style="grid-template-columns:1fr"'}><a class="btn" ${out(p.url || P.nearUrl(p.name, p))}>사진과 후기</a>${p.tel ? `<a class="btn" ${telAttr(p.tel)}>${I('tel')}전화</a>` : ''}</div><button class="btn p" style="margin:10px 0" data-a="nput" data-p="${esc(p.id)}">이 장소로 ${i.place ? '바꾸기' : '정하기'}</button><button class="btn" data-a="nback">목록으로</button>`);
 }
+// 이름이나 짧은 지도 링크로 적은 곳의 위치 찾기. 같은 이름의 다른 곳이 들어가지 않게, 찾은 곳 가운데 사람이 고른다
+let wh = null; const asked = new Map();
+const WLIM = { limit: '오늘 위치를 찾을 수 있는 횟수를 다 썼습니다. 돈이 나가지 않게 하루 20번에서 멈춥니다.', limitm: '이번 달에 위치를 찾을 수 있는 횟수를 다 썼습니다. 돈이 나가지 않게 한 달 300번에서 멈춥니다.', what: '위치 찾기는 서버를 새로 올린 뒤에 쓸 수 있습니다.' };
+const canAsk = i => connected() && navigator.onLine && needSpot(i);
+function where(id, fresh) { const i = find(id); if (!i) return; wh = { id, t: askText(i, S.trip), url: i.lat ? '' : i.url || '', fresh, n: 0 }; seek(); }
+async function seek() {
+  const w = wh, n = ++w.n, key = w.t + '|' + w.url, live = () => wh === w && w.n === n && sheetOpen() && $('#where'); w.list = null; w.err = ''; whereSheet();
+  try {
+    if (!connected()) throw { code: 'off' }; if (!navigator.onLine) throw { code: 'net' };
+    const l = asked.get(key) || (await api({ a: 'where', t: w.t, url: w.url }, 30000)).list; asked.set(key, l); if (!live()) return; w.list = l;
+  } catch (e) { if (!live()) return; console.warn('위치 찾기', e.code || e.message); w.err = WLIM[e.code] || WHY[e.code] || '찾지 못했습니다. 잠시 뒤 다시 찾아 주세요.'; }
+  whereSheet();
+}
+function whereSheet() {
+  const w = wh, i = find(w.id); if (!i) return void closeSheet();
+  sheet(`<h3 id="where">지도에서 위치 찾기</h3><p class="sub">${w.fresh ? '일정은 저장했습니다. ' : ''}${w.list?.length ? '맞는 곳을 누르면 지도에 나옵니다.' : esc(i.place)}</p>
+${w.err ? `<p class="warn">${esc(w.err)}</p>` : !w.list ? '<div class="wait"><i class="spin"></i><b>찾는 중입니다</b></div>' : w.list.length ? w.list.map((p, k) => `<button class="li" data-a="wput" data-k="${k}"><span class="sp"><b>${esc(p.name)}</b><small>${esc([p.raw, p.addr].filter(Boolean).join(', '))}</small></span>${I('r')}</button>`).join('') + '<p class="gm" translate="no">Google Maps</p>' : '<p class="blank">찾지 못했습니다. 이름을 바꿔 다시 찾아 주세요.</p>'}
+${w.list || w.err ? `<form data-f="where"><label class="f">다른 이름으로 찾기<input name="t" value="${esc(w.t)}" maxlength="120" autocomplete="off" required></label><button class="btn" style="margin-top:12px">다시 찾기</button></form>` : ''}`);
+}
 const KIND = [['meal', '식사'], ['massage', '마사지'], ['shop', '쇼핑'], ['golf', '골프'], ['move', '이동'], ['etc', '그 밖']];
 function edit(id) {
   const i = id ? find(id) : { date: day, time: '', end: '', type: 'meal', title: '', place: '', memo: '', phone: '' };
@@ -145,9 +165,10 @@ function edit(id) {
 <label class="f">전화<input type="${i.phone === '예시' ? 'text' : 'tel'}" name="phone" value="${esc(i.phone || '')}" autocomplete="off"></label><label class="f">메모<textarea name="memo" rows="2">${esc(i.memo)}</textarea></label>
 <label class="ck"><input type="checkbox" name="fixed"${i.fixed ? ' checked' : ''}><span>시각을 바꿀 수 없음 <span class="sub sm">티오프, 비행기</span></span></label><button class="btn p" style="margin-top:12px">저장</button></form>`);
 }
-async function commit(fn, msg, redraw) {
+// next: 저장한 뒤 창을 닫지 않고 이어서 열 창
+async function commit(fn, msg, redraw, next) {
   try { await changeItems(fn); } catch { toast('저장하지 못했습니다. 폰의 저장 공간을 확인해 주세요.'); return; }
-  closeSheet(); redraw(); toast(msg, ['되돌리기', 'undo']);
+  if (next?.()) return void redraw(); closeSheet(); redraw(); toast(msg, ['되돌리기', 'undo']);
 }
 function setPlace(i, raw) {
   const p = P.readPlace(raw); i.place = p.name || (p.url ? '지도에서 고른 곳' : ''); i.url = p.url; i.lat = p.lat ?? null; i.lng = p.lng ?? null; i.gid = '';
@@ -165,20 +186,24 @@ export const acts = {
   near: b => near(b.dataset.id), nbase: b => { const me = !!b.dataset.me; if (nr.me === me && !nr.err) return; nr.me = me; look(); }, nsub: b => { if (nr.sub === b.dataset.k && !nr.err) return; nr.sub = b.dataset.k; look(); },
   nmore: () => { nr.more = !nr.more; const y = $('#sheet').scrollTop; nearSheet(); $('#sheet').scrollTop = y; }, npick: b => { nr.y = $('#sheet').scrollTop; pickSheet(b.dataset.p); }, nback: () => { nearSheet(); $('#sheet').scrollTop = nr.y || 0; },
   nput: (b, r) => { const p = [...nr.r.open, ...nr.r.shut].find(x => x.id === b.dataset.p), i = find(nr.id), was = i.place; commit(() => Object.assign(find(nr.id), { place: p.name, lat: p.lat, lng: p.lng, url: p.url, gid: p.id, phone: p.tel, v: '' }), was ? '장소를 바꿨습니다' : '장소를 정했습니다', r); },
+  wfind: b => where(b.dataset.id),
+  wput: (b, r) => { const p = wh.list?.[+b.dataset.k], i = find(wh.id); if (!p || !i) return void closeSheet(); commit(() => { const x = find(wh.id); if (!x.place || x.place === '지도에서 고른 곳') x.place = p.name; Object.assign(x, { lat: p.lat, lng: p.lng, gid: p.id || '', url: p.url || x.url || '' }); }, '지도에 넣었습니다', r); },
   del: (b, r) => { const i = find(b.dataset.id); commit(() => { S.items = S.items.filter(x => x !== i); }, `${title(i)} 일정을 지웠습니다`, r); },
   undo: async (b, r) => { if (await undoItems()) { r(); toast('되돌렸습니다'); } }
 };
 export const forms = {
-  swap: (f, r) => { const i = find(f.dataset.id), raw = f.t.value.trim(); if (!raw) return; commit(() => { setPlace(i, raw); i.phone = ''; i.v = ''; }, '장소를 바꿨습니다', r); },
+  swap: (f, r) => { const i = find(f.dataset.id), raw = f.t.value.trim(); if (!raw) return; commit(() => { setPlace(i, raw); i.phone = ''; i.v = ''; }, '장소를 바꿨습니다', r, () => canAsk(i) && (where(i.id, 1), true)); },
+  where: f => { const t = f.t.value.trim(); if (!t) return; wh.t = t; wh.url = ''; seek(); },
   item: (f, r) => {
     const g = n => f[n].value.trim(), id = f.dataset.id, kn = (KIND.find(k => k[0] === g('type')) || [, '일정'])[1];
     if (g('date') < S.trip.from || g('date') > S.trip.to) { toast('여행 날짜 안에서 골라 주세요'); return; }
+    let sid = '', moved = false;
     commit(() => {
       let i = id && find(id); if (!i) S.items.push(i = { id: uid(), end: '', url: '', lat: null, lng: null });
       if (T.mins(i.end) !== null && T.mins(i.time) !== null) i.end = T.hhmm(T.mins(i.end) + T.mins(g('time')) - T.mins(i.time));
-      if (g('place') !== (i.place || '')) setPlace(i, g('place'));
+      sid = i.id; if (g('place') !== (i.place || '')) { setPlace(i, g('place')); moved = true; }
       Object.assign(i, { date: g('date'), time: g('time'), type: g('type'), title: g('title') || kn, phone: g('phone'), memo: g('memo'), fixed: f.fixed.checked });
       day = i.date;
-    }, id ? '고쳤습니다' : '일정을 넣었습니다', r);
+    }, id ? '고쳤습니다' : '일정을 넣었습니다', r, () => moved && canAsk(find(sid)) && (where(sid, 1), true));
   }
 };
