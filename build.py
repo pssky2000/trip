@@ -14,11 +14,17 @@ open(f'{out}/index.html', 'w', encoding='utf-8', newline='\n').write(h)
 # 새면 안 되는 이름은 공개되지 않는 파일에 따로 둔다. 없으면 멈춘다
 NAMES = [re.escape(x) for x in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '새앱_서버', '옮기기', '공개금지_이름.txt'), encoding='utf-8').read().split()]; assert NAMES
 bad = re.compile(r'AIza[\w-]{20}|AQ\.[\w-]{20}|1P4X2hf|@gmail|' + '|'.join(NAMES))
+# 휴대폰·여권 번호 꼴도 막는다. 예시로 쓰는 010-0000-0000만 봐준다(대사관·항공사 같은 일반 전화는 막지 않음)
+PHONE = re.compile(r'(?<![\d.])(?:\+?82[-. ]?\(?0?\)?|0)1[016789][-. ]?(?!0{3,4}[-. ]?0{4}(?!\d))\d{3,4}[-. ]?\d{4}(?![\d.]\d|\d)')
+PASS = re.compile(r'(?<![A-Za-z0-9])(?:[MSRODG][- ]?\d{8}|[MSRODG][- ]?\d{3}[A-Z]\d{4})(?![A-Za-z0-9])')
 files = []
 for r, _, fs in os.walk(out):
     for f in fs:
         p = os.path.join(r, f).replace('\\', '/')
-        if not f.endswith('.png') and bad.search(open(p, encoding='utf-8').read()): sys.exit('올리면 안 되는 글자: ' + p)
+        if not f.endswith('.png'):
+            t = open(p, encoding='utf-8').read()
+            for why, x in (('글자', bad), ('휴대폰 번호', PHONE), ('여권 번호', PASS)):
+                if x.search(t): sys.exit(f'올리면 안 되는 {why}: ' + p)
         if not f.endswith('.txt'): files.append('./' + p[len(out) + 1:])
 files = ['./'] + sorted(x for x in files if x != './index.html')
 open(f'{out}/sw.js', 'w', encoding='utf-8', newline='\n').write(open('sw.tpl.js', encoding='utf-8').read().replace('__VER__', ver).replace('__FILES__', json.dumps(files)))
